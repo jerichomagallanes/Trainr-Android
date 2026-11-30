@@ -16,8 +16,13 @@ Website: [jerichomagallanes.github.io/Trainr](https://jerichomagallanes.github.i
 - **Goal-Oriented Training**: Specialized programs for weight loss, muscle gain, strength, endurance, and general fitness
 - **Injury Considerations**: Safe workout modifications based on reported limitations
 - **Adjust Today**: Change a workout on the day for the reasons people actually stop. Less time keeps the most relevant work; missing equipment finds a suitable alternative; "show me how" opens the how-to; "something hurts" pauses and decides what to do next; or say it in your own words and a language model running on the phone reads the note, shows what it understood, and applies the change only when you say so
+- **Build Your Own Week**: Edit any workout the app wrote, or start from an empty week and build your own. Add, replace, reorder and remove exercises, set the sets, reps, weight and time, and duplicate or delete a workout. The week after keeps the shape you gave it and only moves the numbers
+- **Exercise Library**: Search the catalog by name, equipment and muscle, and open any exercise for how it is done, your records and every session you logged with it
+- **Your Own Exercises**: Describe a movement the catalog does not have (its name, equipment, muscle and how a set is counted) and use it like any other
+- **Supersets**: Pair exercises to do back to back, with one rest after the last of them
 - **Session Logging**: Record weight, reps and time per set, with last week's numbers shown beside each one
 - **Two Ways to Finish**: Log the whole session at its prescribed numbers, or save what you have done and stop
+- **Rest Between Sets**: A countdown starts when you tick a set and runs for as long as that exercise asks; choose the rest for each one, or turn it off
 - **Built-in Timer**: Count down a timed exercise without leaving the session
 - **Video Tutorials**: A hand-checked YouTube demonstration for each exercise in the catalog
 - **Rescheduling**: Long-press a session to drag it onto another weekday
@@ -26,7 +31,7 @@ Website: [jerichomagallanes.github.io/Trainr](https://jerichomagallanes.github.i
 
 ## 💳 Trainr Pro
 
-The first week is free. Pro unlocks every week after it, as a monthly or yearly subscription with a 7-day free trial, or a one-time lifetime purchase. Purchases go through RevenueCat; the free tier shows one AdMob banner on the plan screen behind Google's consent flow, and Pro removes it.
+The first week is free, and so is building and editing your own workouts. Pro unlocks every week the app writes after the first, as a monthly or yearly subscription with a 7-day free trial, or a one-time lifetime purchase. Purchases go through RevenueCat; the free tier shows one AdMob banner on the plan screen behind Google's consent flow, and Pro removes it.
 
 ## 🎯 Fitness Goals Supported
 
