@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.jericx.trainr.R
 import com.jericx.trainr.domain.model.WorkoutStatus
+import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
 import com.jericx.trainr.presentation.workout.util.WorkoutWeek
@@ -60,7 +61,8 @@ class WeeklyPlanRouteTest {
             SavedStateHandle(),
             OneWeekRepository(liveWeek),
             InMemoryAdjustmentRepository(),
-            SampleWorkoutData.catalog
+            SampleWorkoutData.catalog,
+            WallClock { System.currentTimeMillis() }
         )
 
         composeTestRule.setContent {

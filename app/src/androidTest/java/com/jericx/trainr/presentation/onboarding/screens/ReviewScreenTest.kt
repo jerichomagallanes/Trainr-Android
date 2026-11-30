@@ -357,4 +357,36 @@ class ReviewScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
     }
+
+    // Offered where a first week is about to be written, and nowhere a week
+    // already exists to be lost.
+    @Test
+    fun aFirstProfileCanStartFromAnEmptyWeekInstead() {
+        var built = 0
+        composeTestRule.setContent {
+            TrainrTheme {
+                ReviewScreen(
+                    userProfile = sampleProfile,
+                    onConfirmClick = {},
+                    onBackClick = {},
+                    onBuildOwnClick = { built++ }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText(string(R.string.review_build_own)).performClick()
+
+        assertThat(built).isEqualTo(1)
+    }
+
+    @Test
+    fun withoutThatOfferOnlyTheWrittenWeekIsOnTheTable() {
+        composeTestRule.setContent {
+            TrainrTheme {
+                ReviewScreen(userProfile = sampleProfile, onConfirmClick = {}, onBackClick = {})
+            }
+        }
+
+        composeTestRule.onNodeWithText(string(R.string.review_build_own)).assertDoesNotExist()
+    }
 }

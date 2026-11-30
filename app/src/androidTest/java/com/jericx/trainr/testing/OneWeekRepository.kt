@@ -1,6 +1,7 @@
 package com.jericx.trainr.testing
 
 import com.jericx.trainr.domain.model.DayOutline
+import com.jericx.trainr.domain.model.ExerciseSession
 import com.jericx.trainr.domain.model.ExerciseSet
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WeekOutline
@@ -59,6 +60,16 @@ class OneWeekRepository(var plan: WeeklyWorkoutPlan) : UserRepository {
     override suspend fun getWorkoutDay(dayId: Long): WorkoutDay? =
         plan.workoutDays.firstOrNull { it.id == dayId }
     override suspend fun updateWorkoutDay(day: WorkoutDay, weeklyPlanId: Long) = Unit
+    override suspend fun saveEditedDay(
+        day: WorkoutDay,
+        weeklyPlanId: Long,
+        editedAtMillis: Long
+    ): Long = 1
+    override suspend fun deleteWorkoutDays(
+        dayIds: List<Long>,
+        weeklyPlanId: Long,
+        editedAtMillis: Long
+    ) = Unit
 
     override suspend fun saveWorkoutExercise(exercise: WorkoutExercise, workoutDayId: Long): Long = 1
     override suspend fun saveWorkoutExercises(
@@ -81,5 +92,13 @@ class OneWeekRepository(var plan: WeeklyWorkoutPlan) : UserRepository {
         excludeDayId: Long,
         beforeMillis: Long
     ): List<ExerciseSet> = emptyList()
+
+    override suspend fun getExerciseSessions(
+        userId: Long,
+        exerciseKey: String
+    ): List<ExerciseSession> = emptyList()
+
+    override suspend fun getRecentExerciseKeys(userId: Long, limit: Int): List<String> =
+        emptyList()
 }
 

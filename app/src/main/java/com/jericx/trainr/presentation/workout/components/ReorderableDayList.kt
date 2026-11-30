@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import com.jericx.trainr.R
 import com.jericx.trainr.domain.model.WorkoutDay
+import com.jericx.trainr.domain.model.WorkoutStatus
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.presentation.common.theme.Spacing
 import com.jericx.trainr.presentation.common.theme.trainrColors
@@ -77,7 +79,11 @@ fun ReorderableDayList(
     modifier: Modifier = Modifier,
     canReorder: Boolean = true,
     // Without it a card cannot be dragged past the fold in one gesture.
-    scrollState: ScrollState? = null
+    scrollState: ScrollState? = null,
+    // The menu for a day's card and the colour its icon is drawn in, or null
+    // where that day has nothing in it to offer.
+    dayMenu: (@Composable (WeeklyPlanDay, Color) -> Unit)? = null,
+    hasMenu: (WeeklyPlanDay) -> Boolean = { false }
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -153,6 +159,20 @@ fun ReorderableDayList(
                     exerciseCount = planDay.exerciseCount,
                     equipment = planDay.equipment,
                     onClick = { onDayClick(planDay.day) },
+                    menu = dayMenu?.takeIf { hasMenu(planDay) }?.let { menu ->
+                        {
+                            // The header turns dark once a workout is started,
+                            // and the icon has to stay readable on it.
+                            menu(
+                                planDay,
+                                if (planDay.day.status == WorkoutStatus.NOT_STARTED) {
+                                    colors.onSurface
+                                } else {
+                                    colors.onSurfaceEmphasis
+                                }
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .zIndex(if (isDragged) 1f else 0f)
                         .graphicsLayer {

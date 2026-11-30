@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,6 +70,7 @@ import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.common.theme.trainrColors
 import com.jericx.trainr.presentation.workout.components.ExerciseCard
 import com.jericx.trainr.presentation.workout.components.ExerciseTimer
+import com.jericx.trainr.presentation.workout.components.RestBar
 import com.jericx.trainr.presentation.workout.components.rememberTimerAlert
 import com.jericx.trainr.presentation.workout.components.HowToSection
 import com.jericx.trainr.presentation.workout.components.VideoTutorial
@@ -109,6 +111,16 @@ fun RoutineDetailRoute(
     }
 
     val timerAlert = rememberTimerAlert()
+    // The bar leaves the bottom of the screen without a word, so the end of a
+    // rest is said as well as felt.
+    val view = LocalView.current
+    val restOver = stringResource(R.string.rest_over)
+    LaunchedEffect(viewModel, timerAlert) {
+        viewModel.restFinished.collect {
+            timerAlert()
+            view.announceForAccessibility(restOver)
+        }
+    }
     LaunchedEffect(viewModel, timerAlert) {
         viewModel.timerFinished.collect { timerAlert() }
     }
@@ -164,6 +176,8 @@ fun RoutineDetailRoute(
         onResumeTimer = viewModel::resumeTimer,
         onResetTimer = viewModel::resetTimer,
         onStopTimer = viewModel::stopTimer,
+        onExtendRest = viewModel::extendRest,
+        onSkipRest = viewModel::skipRest,
         onToggleVideo = viewModel::toggleVideo,
         onToggleHowTo = viewModel::toggleHowTo
     )
@@ -185,6 +199,8 @@ fun RoutineDetailScreen(
     onResumeTimer: () -> Unit = {},
     onResetTimer: () -> Unit = {},
     onStopTimer: () -> Unit = {},
+    onExtendRest: () -> Unit = {},
+    onSkipRest: () -> Unit = {},
     onToggleVideo: (Int) -> Unit = {},
     onToggleHowTo: (Int) -> Unit = {},
     onDayCompleted: (dayNumber: Int, weekNumber: Int) -> Unit = { _, _ -> },
@@ -257,6 +273,7 @@ fun RoutineDetailScreen(
 
         Column(
             modifier = Modifier
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .dismissesKeyboardOnTap()
                 .padding(horizontal = Spacing.screen, vertical = Spacing.screen)
@@ -468,6 +485,10 @@ fun RoutineDetailScreen(
                     StartWorkoutOverButton(onClick = { showStartOver = true })
                 }
             }
+        }
+
+        state.rest?.let { rest ->
+            RestBar(rest = rest, onAddTime = onExtendRest, onSkip = onSkipRest)
         }
     }
 

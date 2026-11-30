@@ -51,7 +51,9 @@ data class WeeklyWorkoutPlanEntity(
     val title: String,
     val startDateMillis: Long?,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "GENERATED")
+    val origin: String = "GENERATED"
 )
 
 @Entity(
@@ -111,7 +113,29 @@ data class WorkoutExerciseEntity(
     val notes: String,
     @ColumnInfo(defaultValue = "0")
     val sortOrder: Int = 0,
-    val addedBy: Long? = null
+    val addedBy: Long? = null,
+    val pinnedReps: Int? = null,
+    val supersetGroup: Int? = null
+)
+
+// A movement the client described themselves. Not tied to a profile: starting
+// a plan over erases what was planned and logged, not what they taught the app.
+@Entity(
+    tableName = "custom_exercises",
+    indices = [Index(value = ["exerciseKey"], unique = true)]
+)
+data class CustomExerciseEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val exerciseKey: String,
+    val name: String,
+    val equipment: String,
+    val primaryMuscle: String,
+    val measure: String,
+    val createdAt: Long,
+    // Taken off the list, not out of storage: a week that still holds the
+    // movement has to go on knowing what it is.
+    val retiredAt: Long? = null
 )
 
 @Entity(

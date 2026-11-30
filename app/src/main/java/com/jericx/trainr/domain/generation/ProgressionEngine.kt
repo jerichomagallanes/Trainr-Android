@@ -26,7 +26,11 @@ data class ProgressionRequest(
     val cautioned: Boolean = false,
     // What the day budgeted for a timed set. Conditioning starts there, so
     // the block the session was fitted around is the block prescribed.
-    val secondsBudget: Int? = null
+    val secondsBudget: Int? = null,
+    // The window when the client chose the reps themselves. Without it five
+    // sets of five would be read as a mistake against the goal's own window
+    // and re-anchored to eight the first week it progressed.
+    val repWindow: IntRange? = null
 )
 
 data class ProgressionTarget(
@@ -65,7 +69,7 @@ object ProgressionEngine {
         private val user = request.user
         private val exercise = request.exercise
         private val units = user.weightUnits
-        private val window = RepWindow.forExercise(user, exercise)
+        private val window = request.repWindow ?: RepWindow.forExercise(user, exercise)
         private val askedSets = request.sets.coerceAtLeast(1)
         private val sessions = request.history.sessions
         private val usable = sessions.filter { it.isUsableFor(exercise.measure) }
@@ -149,7 +153,7 @@ object ProgressionEngine {
         }
 
         fun bodyweight(): ProgressionTarget {
-            val first = RepWindow.openingReps(user, exercise)
+            val first = request.repWindow?.first ?: RepWindow.openingReps(user, exercise)
 
             if (sessions.isEmpty()) {
                 return repsTarget(first, askedSets, ProgressionOutcome.CALIBRATED, estimate = true)

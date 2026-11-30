@@ -27,7 +27,9 @@ import com.jericx.trainr.domain.diagnostics.Breadcrumbs
 import com.jericx.trainr.data.diagnostics.CrashlyticsBreadcrumbs
 import com.jericx.trainr.domain.generation.PlanGenerator
 import com.jericx.trainr.data.catalog.AssetExerciseCatalog
+import com.jericx.trainr.data.catalog.OwnExerciseShelf
 import com.jericx.trainr.domain.catalog.ExerciseCatalog
+import com.jericx.trainr.domain.catalog.OwnExerciseRepository
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.purchases.AdjustmentGate
 import com.jericx.trainr.domain.purchases.FreeGenerationAllowance
@@ -180,8 +182,19 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideExerciseCatalog(@ApplicationContext context: Context): ExerciseCatalog =
-        AssetExerciseCatalog(context)
+    fun provideOwnExerciseShelf(
+        @ApplicationContext context: Context,
+        userDao: UserDao,
+        clock: WallClock
+    ): OwnExerciseShelf = OwnExerciseShelf(AssetExerciseCatalog(context), userDao, clock)
+
+    @Provides
+    @Singleton
+    fun provideExerciseCatalog(shelf: OwnExerciseShelf): ExerciseCatalog = shelf
+
+    @Provides
+    @Singleton
+    fun provideOwnExerciseRepository(shelf: OwnExerciseShelf): OwnExerciseRepository = shelf
 
     @Provides
     @Singleton

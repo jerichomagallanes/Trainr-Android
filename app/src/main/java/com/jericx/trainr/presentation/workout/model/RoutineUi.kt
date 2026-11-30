@@ -125,6 +125,21 @@ data class RoutineUi(
         }
     )
 
+    // The movement to go to straight after a set of a superset: the first
+    // other one in it that has not yet done the set of this round. Null when
+    // the round is finished, or the movement is not in a superset, and then
+    // what follows the set is the rest. Rounds are counted by a set's place
+    // among the planned ones, since an adjustment can leave gaps in the numbers.
+    fun nextInRound(exercise: ExerciseUi, setNumber: Int): ExerciseUi? {
+        val group = exercise.supersetGroup ?: return null
+        val round = exercise.sets.indexOfFirst { it.setNumber == setNumber }
+        if (round < 0) return null
+        return exercises.firstOrNull { other ->
+            other.position != exercise.position && other.supersetGroup == group &&
+                other.sets.getOrNull(round)?.isCompleted == false
+        }
+    }
+
     val hasProgress: Boolean
         get() = exercises.any { exercise ->
             exercise.isCompleted || exercise.sets.any {

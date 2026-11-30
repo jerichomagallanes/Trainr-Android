@@ -55,7 +55,11 @@ fun WorkoutDayCard(
     isAdjusted: Boolean = false,
     minutes: Int = day.duration,
     exerciseCount: Int = day.exerciseCount,
-    equipment: List<String> = day.equipment
+    equipment: List<String> = day.equipment,
+    // What can be done to this workout as part of the plan, drawn after the
+    // status. Absent on a card nothing can be done to, so the header never
+    // carries a control that opens onto nothing.
+    menu: (@Composable () -> Unit)? = null
 ) {
     val started = day.status != WorkoutStatus.NOT_STARTED
     val colors = MaterialTheme.trainrColors
@@ -109,6 +113,7 @@ fun WorkoutDayCard(
 
                 else -> StatusChip(labelRes = day.status.labelRes, tone = day.status.chipTone)
             }
+            menu?.invoke()
         }
 
         HorizontalDivider(color = colors.outlineControl)

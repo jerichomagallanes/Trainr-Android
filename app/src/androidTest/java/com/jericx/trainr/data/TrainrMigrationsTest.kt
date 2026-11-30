@@ -311,4 +311,69 @@ class TrainrMigrationsTest {
             timeInMillis
         }
     }
+
+    // Every week stored before the editor existed was written by the app, and
+    // none of its movements carries a rep the client chose.
+    @Test
+    fun migratingToSevenCallsEveryStoredWeekTheAppsOwn() {
+        helper.createDatabase(name, 6).apply {
+            execSQL(
+                """
+                INSERT INTO users (id, firstName, age, gender, height, weight, fitnessGoal,
+                    experienceLevel, availableEquipment, workoutDaysPerWeek, workoutDuration,
+                    injuries, bodyUnitSystem, liftingUnitSystem, createdAt)
+                VALUES (1, 'Jeco', 26, 'MALE', 175.0, 72.0, 'MUSCLE_GAIN', 'BEGINNER',
+                    '["DUMBBELL"]', 3, 45, '[]', 'METRIC', NULL, 1700000000000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO weekly_workout_plans (id, userId, weekNumber, title, startDateMillis,
+                    createdAt, updatedAt)
+                VALUES (1, 1, 1, 'Week 1', 1699920000000, 1700000000000, 1700000000000)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO workout_days (id, weeklyPlanId, dayNumber, title, status, duration,
+                    exerciseCount, equipment, completedAt)
+                VALUES (1, 1, 1, 'Full body', 'NOT_STARTED', 45, 1, '["DUMBBELL"]', NULL)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO workout_exercises (id, workoutDayId, exerciseKey, name, measure, sets,
+                    reps, duration, durationMinutes, restTime, equipment, videoTutorialUrl,
+                    isCompleted, notes, sortOrder, addedBy)
+                VALUES (10, 1, 'goblet_squat', 'Goblet Squat', 'WEIGHT_AND_REPS', 3,
+                    NULL, NULL, 12, 90, '[]', NULL, 0, '', 0, NULL)
+                """.trimIndent()
+            )
+            close()
+        }
+
+        val database = helper.runMigrationsAndValidate(name, 7, true, *TrainrDatabase.MIGRATIONS)
+
+        database.query("SELECT origin, title FROM weekly_workout_plans").use { cursor ->
+            assertThat(cursor.moveToNext()).isTrue()
+            assertThat(cursor.getString(0)).isEqualTo("GENERATED")
+            assertThat(cursor.getString(1)).isEqualTo("Week 1")
+        }
+        database.query("SELECT pinnedReps, exerciseKey, supersetGroup, restTime FROM workout_exercises")
+            .use { cursor ->
+                assertThat(cursor.moveToNext()).isTrue()
+                assertThat(cursor.isNull(0)).isTrue()
+                assertThat(cursor.getString(1)).isEqualTo("goblet_squat")
+                // No movement was in a superset, and the rest the plan gave it
+                // is the rest the new countdown runs for.
+                assertThat(cursor.isNull(2)).isTrue()
+                assertThat(cursor.getInt(3)).isEqualTo(90)
+            }
+        // The client's own movements have somewhere to go, and none yet.
+        database.query("SELECT COUNT(*) FROM custom_exercises").use { cursor ->
+            assertThat(cursor.moveToNext()).isTrue()
+            assertThat(cursor.getInt(0)).isEqualTo(0)
+        }
+        database.close()
+    }
 }

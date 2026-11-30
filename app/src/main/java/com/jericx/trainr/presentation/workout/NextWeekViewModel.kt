@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.jericx.trainr.domain.generation.PlanGenerationResult
 import com.jericx.trainr.domain.generation.PlanGenerator
 import com.jericx.trainr.domain.generation.PlanRequest
+import com.jericx.trainr.domain.editing.ownWeek
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
 import com.jericx.trainr.domain.model.withoutWeekNumber
@@ -68,6 +69,38 @@ class NextWeekViewModel @Inject constructor(
                 // Deliberately not spent. A copy carries the same movements and
                 // the same targets with nothing progressed, so there is nothing
                 // new to charge for; what Pro sells is the week that gets harder.
+            } finally {
+                isWorking = false
+                _isReady.value = true
+            }
+        }
+    }
+
+    // An empty week for the client to fill, after the one that is over or as
+    // the first when there is none. Nothing is written for them, so nothing is
+    // spent: this is the way on that asks for no allowance at all.
+    fun startOwnWeek() {
+        if (isWorking) return
+        isWorking = true
+        _failure.value = null
+        viewModelScope.launch {
+            try {
+                val user = userRepository.getCurrentUser() ?: return@launch
+                val latest = userRepository.getWeeklyWorkoutPlans(user.id).first()
+                    .maxByOrNull { it.weekNumber }
+                if (latest != null && !latest.isReadyForTheNextWeek()) return@launch
+                val number = (latest?.weekNumber ?: 0) + 1
+                if (userRepository.getWeeklyWorkoutPlan(user.id, number) != null) return@launch
+
+                userRepository.saveWeeklyWorkoutPlan(
+                    ownWeek(
+                        userId = user.id,
+                        weekNumber = number,
+                        startDateMillis = latest?.let { startAfter(it) } ?: WorkoutWeek.startOfDay(),
+                        title = latest?.title?.withoutWeekNumber() ?: OWN_WEEK_TITLE,
+                        nowMillis = System.currentTimeMillis()
+                    )
+                )
             } finally {
                 isWorking = false
                 _isReady.value = true
@@ -195,6 +228,10 @@ class NextWeekViewModel @Inject constructor(
 
     companion object {
         private const val DAYS_PER_WEEK = 7
+
+        // Never shown: a week is called by its number on every screen. It only
+        // has to be something, because a week is stored with a title.
+        const val OWN_WEEK_TITLE = "My week"
 
         private fun repeatedWeek(
             previous: WeeklyWorkoutPlan,

@@ -18,6 +18,7 @@ import com.jericx.trainr.domain.model.Equipment
 import com.jericx.trainr.domain.model.ExperienceLevel
 import com.jericx.trainr.domain.model.FitnessGoal
 import com.jericx.trainr.domain.model.Gender
+import com.jericx.trainr.domain.model.PlanOrigin
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WorkoutStatus
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
@@ -29,10 +30,12 @@ import com.jericx.trainr.domain.repository.UserRepository
 import com.jericx.trainr.presentation.AppContent
 import com.jericx.trainr.presentation.Screen
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
+import com.jericx.trainr.presentation.workout.util.WorkoutDateFormatter
 import com.jericx.trainr.presentation.workout.util.WorkoutWeek
 import com.jericx.trainr.testing.HiltTestActivity
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
@@ -73,12 +76,16 @@ class PaywallGateTest {
         database.clearAllTables()
     }
 
-    private fun string(id: Int) = composeTestRule.activity.getString(id)
+    private fun string(id: Int, vararg args: Any) =
+        composeTestRule.activity.getString(id, *args)
 
     // A finished week is over and logged, so the menu offers the next one; a
     // week still being trained is this week, so it offers a rewrite instead.
-    private fun seed(finished: Boolean) = runBlocking {
-        val start = WorkoutWeek.startOfDay() - TimeUnit.DAYS.toMillis(if (finished) 9 else 2)
+    private fun seed(
+        finished: Boolean,
+        origin: PlanOrigin = PlanOrigin.GENERATED
+    ) = runBlocking {
+        val start = startOfWeek(finished)
         val userId = repository.saveUser(UserProfile(firstName = "Jericho", age = 30))
         val status = if (finished) WorkoutStatus.COMPLETED else WorkoutStatus.NOT_STARTED
         repository.saveWeeklyWorkoutPlan(
@@ -86,12 +93,32 @@ class PaywallGateTest {
                 id = 0,
                 userId = userId,
                 startDateMillis = start,
+                origin = origin,
                 workoutDays = SampleWorkoutData.weekOne.workoutDays.map {
                     it.copy(status = status, completedAt = if (finished) start else null)
                 }
             )
         )
     }
+
+    private fun startOfWeek(finished: Boolean): Long =
+        WorkoutWeek.startOfDay() - TimeUnit.DAYS.toMillis(if (finished) 9 else 2)
+
+    // Day five of a week that began two days ago: still to come and untouched,
+    // so everything that can be done to a workout can be done to it.
+    private val upcoming = SampleWorkoutData.weekOne.workoutDays.first { it.dayNumber == 5 }
+
+    private fun openMenuOf(title: String) {
+        composeTestRule
+            .onNodeWithContentDescription(string(R.string.plan_day_options, title))
+            .performScrollTo()
+            .performClick()
+    }
+
+    private fun weekdayOf(dayNumber: Int): String = WorkoutDateFormatter.formatWeekday(
+        startOfWeek(finished = false) + TimeUnit.DAYS.toMillis(dayNumber - 1L),
+        Locale.getDefault()
+    )
 
     private fun spentGate(used: Boolean = true, hasRead: Boolean = true) = ProGate(
         isPro = { false },
@@ -166,6 +193,115 @@ class PaywallGateTest {
     @Test
     fun repeatingAWeekIsNeverAsked() {
         seed(finished = true)
+        startApp()
+
+        openPlanMenu()
+        composeTestRule.onNodeWithText(string(R.string.repeat_this_week)).performClick()
+
+        assertDoesNotAskForPro()
+    }
+
+    // Shaping the week by hand is free, and stays free once the free week is
+    // spent. Each door into it is walked below, so a gate hung on one of them
+    // later fails by name.
+    @Test
+    fun editingAndSavingAWorkoutIsNeverAsked() {
+        seed(finished = false)
+        startApp()
+
+        openMenuOf(upcoming.title)
+        composeTestRule.onNodeWithText(string(R.string.plan_edit_workout)).performClick()
+        waitFor(string(R.string.editor_title_edit))
+        assertDoesNotAskForPro()
+
+        val removed = upcoming.exercises.first().name
+        composeTestRule
+            .onNodeWithContentDescription(string(R.string.editor_exercise_options, removed))
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText(string(R.string.editor_remove)).performClick()
+        composeTestRule.onNodeWithText(string(R.string.save_workout).uppercase()).performClick()
+
+        waitFor(string(R.string.plan_options), isContentDescription = true)
+        assertDoesNotAskForPro()
+    }
+
+    @Test
+    fun addingAWorkoutIsNeverAsked() {
+        seed(finished = false)
+        startApp()
+
+        composeTestRule.onNodeWithText(string(R.string.plan_add_workout).uppercase())
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText(weekdayOf(4)).performClick()
+
+        waitFor(string(R.string.editor_title_new))
+        assertDoesNotAskForPro()
+    }
+
+    @Test
+    fun duplicatingAWorkoutIsNeverAsked() {
+        seed(finished = false)
+        startApp()
+
+        openMenuOf(upcoming.title)
+        composeTestRule.onNodeWithText(string(R.string.plan_duplicate_workout)).performClick()
+        composeTestRule.onNodeWithText(weekdayOf(6)).performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText(upcoming.title).fetchSemanticsNodes().size == 2
+        }
+        assertDoesNotAskForPro()
+    }
+
+    @Test
+    fun deletingAWorkoutIsNeverAsked() {
+        seed(finished = false)
+        startApp()
+
+        openMenuOf(upcoming.title)
+        composeTestRule.onNodeWithText(string(R.string.plan_delete_workout)).performClick()
+        composeTestRule.onNodeWithText(string(R.string.plan_delete_confirm)).performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText(upcoming.title).fetchSemanticsNodes().isEmpty()
+        }
+        assertDoesNotAskForPro()
+    }
+
+    @Test
+    fun clearingTheWeekToBuildTheirOwnIsNeverAsked() {
+        seed(finished = false)
+        startApp()
+
+        openPlanMenu()
+        composeTestRule.onNodeWithText(string(R.string.plan_build_own)).performClick()
+        composeTestRule.onNodeWithText(string(R.string.plan_build_own_confirm)).performClick()
+
+        // What was still to come is gone; a day already missed is a record and stays.
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            composeTestRule.onAllNodesWithText(upcoming.title).fetchSemanticsNodes().isEmpty()
+        }
+        assertDoesNotAskForPro()
+    }
+
+    // What Pro sells did not move: the week after one they shaped is still a
+    // week built from what they lifted, and a copy of it is still a copy.
+    @Test
+    fun theWeekAfterOneTheyShapedStillAsksForPro() {
+        seed(finished = true, origin = PlanOrigin.CUSTOM)
+        startApp()
+
+        openPlanMenu()
+        composeTestRule.onNodeWithText(string(R.string.generate_next_week)).performClick()
+
+        assertAsksForPro()
+    }
+
+    @Test
+    fun repeatingAWeekTheyShapedIsNeverAsked() {
+        seed(finished = true, origin = PlanOrigin.CUSTOM)
         startApp()
 
         openPlanMenu()
@@ -314,6 +450,19 @@ class PaywallGateTest {
         composeTestRule.onNodeWithText(string(R.string.pro_still_checking)).assertIsDisplayed()
         composeTestRule.onNodeWithText(string(R.string.adjust_review_time_title))
             .assertDoesNotExist()
+        assertDoesNotAskForPro()
+    }
+
+    // The free way on from a week that is over: an empty one of their own.
+    @Test
+    fun startingAnOwnWeekAfterAFinishedOneIsNeverAsked() {
+        seed(finished = true)
+        startApp()
+
+        openPlanMenu()
+        composeTestRule.onNodeWithText(string(R.string.plan_build_own)).performClick()
+
+        waitFor(string(R.string.plan_empty_week_title))
         assertDoesNotAskForPro()
     }
 }

@@ -19,9 +19,10 @@ import java.util.TimeZone
         AppliedAdjustmentEntity::class,
         AdjustmentFeedbackEntity::class,
         TrainingPreferenceEntity::class,
-        SessionNoteEntity::class
+        SessionNoteEntity::class,
+        CustomExerciseEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -96,6 +97,32 @@ abstract class TrainrDatabase : RoomDatabase() {
             }
         }
 
+        // Everything added describes something the client shaped by hand,
+        // which nothing stored is yet: every week was written by the app, no
+        // movement carries a rep they chose or a superset they made, and the
+        // table of their own movements starts empty.
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `weekly_workout_plans` ADD COLUMN `origin` TEXT NOT NULL DEFAULT 'GENERATED'"
+                )
+                db.execSQL("ALTER TABLE `workout_exercises` ADD COLUMN `pinnedReps` INTEGER")
+                db.execSQL("ALTER TABLE `workout_exercises` ADD COLUMN `supersetGroup` INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `custom_exercises` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`exerciseKey` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`equipment` TEXT NOT NULL, `primaryMuscle` TEXT NOT NULL, " +
+                        "`measure` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`retiredAt` INTEGER)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_exercises_exerciseKey` " +
+                        "ON `custom_exercises` (`exerciseKey`)"
+                )
+            }
+        }
+
         // The offset in force at that instant, not today's, so a plan anchored
         // the other side of a daylight-saving change keeps its own date.
         internal fun utcMidnightOf(storedMillis: Long, zone: TimeZone): Long {
@@ -113,7 +140,7 @@ abstract class TrainrDatabase : RoomDatabase() {
 
         private const val MILLIS_PER_DAY = 86_400_000L
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         // Predate the 2026-09-13 store upload: the only versions that may be wiped.
         val LEGACY_VERSIONS = intArrayOf(1, 2, 3)

@@ -55,7 +55,8 @@ class UserMapper {
             title = plan.title,
             startDateMillis = plan.startDateMillis,
             createdAt = plan.createdAt,
-            updatedAt = plan.updatedAt
+            updatedAt = plan.updatedAt,
+            origin = plan.origin.name
         )
     }
 
@@ -67,6 +68,7 @@ class UserMapper {
             title = entity.title,
             startDateMillis = entity.startDateMillis,
             workoutDays = days,
+            origin = storedEnum(entity.origin, PlanOrigin.GENERATED),
             createdAt = entity.createdAt,
             updatedAt = entity.updatedAt
         )
@@ -117,7 +119,9 @@ class UserMapper {
             isCompleted = exercise.isCompleted,
             notes = exercise.notes,
             sortOrder = exercise.sortOrder,
-            addedBy = exercise.addedBy
+            addedBy = exercise.addedBy,
+            pinnedReps = exercise.pinnedReps,
+            supersetGroup = exercise.supersetGroup
         )
     }
 
@@ -138,7 +142,9 @@ class UserMapper {
             isCompleted = entity.isCompleted,
             notes = entity.notes,
             sortOrder = entity.sortOrder,
-            addedBy = entity.addedBy
+            addedBy = entity.addedBy,
+            pinnedReps = entity.pinnedReps,
+            supersetGroup = entity.supersetGroup
         )
     }
 
