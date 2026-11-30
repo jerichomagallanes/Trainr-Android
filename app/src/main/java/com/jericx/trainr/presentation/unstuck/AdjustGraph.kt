@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -162,7 +163,10 @@ private fun TimeStep(
         state = state,
         onSelectMinutes = viewModel::selectMinutes,
         onTypeMinutes = viewModel::typeMinutes,
-        onShowRecommendation = {
+        // A step still takes a tap while it slides away after Back, and by
+        // then the flow has left the back stack: a review opened from it has
+        // no session to read.
+        onShowRecommendation = dropUnlessResumed {
             navController.review(viewModel, adjustmentGate, onAskForPro, onStillChecking)
         },
         onToggleRemember = viewModel::toggleRemember,
@@ -186,7 +190,7 @@ private fun EquipmentStep(
         state = state,
         onSelectExercise = viewModel::selectExercise,
         onToggleEquipment = viewModel::toggleEquipment,
-        onShowRecommendation = {
+        onShowRecommendation = dropUnlessResumed {
             navController.review(viewModel, adjustmentGate, onAskForPro, onStillChecking)
         },
         onKeepPlan = { navController.leaveAdjustment() },
@@ -201,6 +205,9 @@ private fun ContextStep(navController: NavHostController, graph: NavBackStackEnt
 
     LaunchedEffect(viewModel) {
         viewModel.routeEvents.collect { route ->
+            // A note can finish being read after Back, and its answer must not
+            // open a step in a flow that has already been left.
+            if (!navController.isStillIn(graph)) return@collect
             when (route) {
                 UnstuckRoute.TIME -> navController.navigate(Screen.AdjustTime.route)
                 UnstuckRoute.EQUIPMENT -> navController.navigate(Screen.AdjustEquipment.route)
@@ -253,6 +260,9 @@ private fun PainStep(navController: NavHostController, graph: NavBackStackEntry)
 @Composable
 private fun NavHostController.adjustEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(Screen.Adjust.route) }
+
+private fun NavHostController.isStillIn(graph: NavBackStackEntry): Boolean =
+    runCatching { getBackStackEntry(Screen.Adjust.route) }.getOrNull()?.id == graph.id
 
 private fun NavHostController.review(
     viewModel: AdjustmentViewModel,
