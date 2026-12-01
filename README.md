@@ -18,7 +18,7 @@ Website: [jerichomagallanes.github.io/Trainr](https://jerichomagallanes.github.i
 - **Adjust Today**: Change a workout on the day for the reasons people actually stop. Less time keeps the most relevant work; missing equipment finds a suitable alternative; "show me how" opens the how-to; "something hurts" pauses and decides what to do next; or say it in your own words and a language model running on the phone reads the note, shows what it understood, and applies the change only when you say so
 - **Build Your Own Week**: Edit any workout the app wrote, or start from an empty week and build your own. Add, replace, reorder and remove exercises, set the sets, reps, weight and time, and duplicate or delete a workout. The week after keeps the shape you gave it and only moves the numbers
 - **Exercise Library**: Search the catalog by name, equipment and muscle, and open any exercise for how it is done, your records and every session you logged with it
-- **Your Own Exercises**: Describe a movement the catalog does not have (its name, equipment, muscle and how a set is counted) and use it like any other
+- **Your Own Exercises**: Describe a movement the catalog does not have (its name, equipment, muscle and how a set is counted) and use it like any other; change or delete it later from its page, and a new name reaches every workout that has it
 - **Supersets**: Pair exercises to do back to back, with one rest after the last of them
 - **Session Logging**: Record weight, reps and time per set, with last week's numbers shown beside each one
 - **Two Ways to Finish**: Log the whole session at its prescribed numbers, or save what you have done and stop
