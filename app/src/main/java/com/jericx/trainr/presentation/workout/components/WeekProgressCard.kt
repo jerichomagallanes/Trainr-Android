@@ -46,7 +46,9 @@ fun WeekProgressCard(
     completionPercentage: Int,
     status: WeekStatus,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // What the week's sessions took, when any of them was timed.
+    trainedMinutes: Int? = null
 ) {
     val colors = MaterialTheme.trainrColors
     val rail = colors.surfaceEmphasis
@@ -102,20 +104,26 @@ fun WeekProgressCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.days_completed_format,
-                    totalDays,
-                    completedDays,
-                    totalDays,
-                    completionPercentage
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurface,
-                modifier = Modifier
-                    .background(colors.surfaceSunken, MaterialTheme.shapes.medium)
-                    .padding(horizontal = Spacing.card, vertical = 5.dp)
-            )
+            // Stacked rather than side by side: two figures and the arrow do
+            // not fit one line on a narrow phone.
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Spacing.small),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Figure(
+                    pluralStringResource(
+                        R.plurals.days_completed_format,
+                        totalDays,
+                        completedDays,
+                        totalDays,
+                        completionPercentage
+                    )
+                )
+                if (trainedMinutes != null) {
+                    Figure(stringResource(R.string.week_trained_format, lengthOf(trainedMinutes)))
+                }
+            }
 
             Image(
                 painter = themedPainter(
@@ -129,6 +137,32 @@ fun WeekProgressCard(
     }
 }
 
+@Composable
+private fun Figure(text: String) {
+    val colors = MaterialTheme.trainrColors
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.onSurface,
+        modifier = Modifier
+            .background(colors.surfaceSunken, MaterialTheme.shapes.medium)
+            .padding(horizontal = Spacing.card, vertical = 5.dp)
+    )
+}
+
+// Minutes while there is less than an hour of them, hours and minutes after.
+@Composable
+private fun lengthOf(minutes: Int): String {
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
+    return when {
+        hours == 0 -> pluralStringResource(R.plurals.minutes, minutes, minutes)
+        rest == 0 -> stringResource(R.string.hours_format, hours)
+        else -> stringResource(R.string.hours_minutes_format, hours, rest)
+    }
+}
+
+private const val MINUTES_PER_HOUR = 60
 private val RailWidth = 12.dp
 
 @Preview(showBackground = true)

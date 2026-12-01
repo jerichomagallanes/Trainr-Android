@@ -33,6 +33,7 @@ import com.jericx.trainr.domain.unstuck.TradeoffCode
 import com.jericx.trainr.domain.unstuck.UndoResult
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.SessionOutcome
+import com.jericx.trainr.presentation.workout.model.ExerciseTimerUi
 import com.jericx.trainr.presentation.workout.model.ExerciseUi
 import com.jericx.trainr.presentation.workout.model.measuredSet
 import com.jericx.trainr.presentation.workout.model.isOn
@@ -649,6 +650,151 @@ class RoutineDetailViewModelTest {
         assertThat(viewModel.exercise(1).sets.single().actualSeconds).isEqualTo(HOLD_SECONDS)
         assertThat(alerts).isEmpty()
         collecting.cancel()
+    }
+
+    // A hold that says no length has nothing to count down from, so it is
+    // counted up until the person stops it, and what it read is what was held.
+    private val openHoldPlan get() = timedPlan.copy(
+        workoutDays = timedPlan.workoutDays.map { day ->
+            day.copy(
+                exercises = day.exercises.map { exercise ->
+                    exercise.copy(
+                        sets = listOf(
+                            ExerciseSet(id = 500, setNumber = 1),
+                            ExerciseSet(id = 501, setNumber = 2)
+                        )
+                    )
+                }
+            )
+        }
+    )
+
+    private fun TestScope.openHoldViewModel(
+        alarm: RecordingTimerAlarm = RecordingTimerAlarm(),
+        repository: UserRepository = repositoryWith(openHoldPlan)
+    ) = viewModel(dayNumber = 1, repository = repository, timerAlarm = alarm)
+        .also { advanceUntilIdle() }
+
+    @Test
+    fun aHoldThatSaysNoLengthIsCountedUpFromNothing() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = openHoldViewModel(alarm)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(23_000)
+        runCurrent()
+
+        val timer = viewModel.uiState.value.timer
+        assertThat(timer?.countsUp).isTrue()
+        assertThat(timer?.isRunning).isTrue()
+        assertThat(timer?.display).isEqualTo("0:23")
+        // Nothing ends it but the person, so there is no end to hand the lock screen.
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isNull()
+        viewModel.stopTimer()
+    }
+
+    @Test
+    fun stoppingAnOpenHoldLogsWhatItWasHeldForOnItsSetAndTicksNothing() = runTest {
+        val repository = repositoryWith(openHoldPlan)
+        val viewModel = openHoldViewModel(repository = repository)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(47_000)
+        runCurrent()
+        viewModel.stopTimer()
+        advanceUntilIdle()
+
+        val sets = viewModel.exercise(1).sets
+        assertThat(sets[0].actualSeconds).isEqualTo(47)
+        assertThat(sets[0].actualOrigin).isEqualTo(ActualOrigin.MEASURED)
+        assertThat(sets[0].isCompleted).isFalse()
+        assertThat(sets[1].actualSeconds).isNull()
+        assertThat(viewModel.uiState.value.timer).isNull()
+        coVerify { repository.updateExerciseSet(match { it.actualSeconds == 47 }, 50) }
+
+        // And the next one it times is the next set.
+        viewModel.startTimer(viewModel.exercise(1))
+        assertThat(viewModel.uiState.value.timer?.setNumber).isEqualTo(2)
+        viewModel.stopTimer()
+    }
+
+    @Test
+    fun pausingAnOpenHoldHoldsItsTimeAndResumingCarriesOn() = runTest {
+        val viewModel = openHoldViewModel()
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(10_000)
+        runCurrent()
+        viewModel.pauseTimer()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertThat(viewModel.uiState.value.timer?.display).isEqualTo("0:10")
+
+        viewModel.resumeTimer()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertThat(viewModel.uiState.value.timer?.display).isEqualTo("0:15")
+
+        viewModel.resetTimer()
+        assertThat(viewModel.uiState.value.timer?.display).isEqualTo("0:00")
+        assertThat(viewModel.uiState.value.timer?.isRunning).isFalse()
+        viewModel.stopTimer()
+        advanceUntilIdle()
+
+        // Stopped at nothing, there is nothing to log.
+        assertThat(viewModel.exercise(1).sets[0].actualSeconds).isNull()
+    }
+
+    // Ticking the set is stopping the watch: what it read is what was held.
+    @Test
+    fun tickingTheSetWhileItsOpenHoldIsCountedLogsWhatTheWatchRead() = runTest {
+        val viewModel = openHoldViewModel()
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(31_000)
+        runCurrent()
+        viewModel.updateSet(1, viewModel.exercise(1).sets[0].copy(isCompleted = true))
+        runCurrent()
+
+        val set = viewModel.exercise(1).sets[0]
+        assertThat(set.isCompleted).isTrue()
+        assertThat(set.actualSeconds).isEqualTo(31)
+        assertThat(set.actualOrigin).isEqualTo(ActualOrigin.MEASURED)
+        assertThat(viewModel.uiState.value.timer).isNull()
+        viewModel.skipRest()
+    }
+
+    // A time typed by hand is the person's word, and the watch does not argue.
+    @Test
+    fun aTimeTypedForTheSetIsKeptOverWhatTheWatchRead() = runTest {
+        val viewModel = openHoldViewModel()
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(31_000)
+        runCurrent()
+        viewModel.updateSet(
+            1, viewModel.exercise(1).sets[0].copy(actualSeconds = 40, isCompleted = true)
+        )
+        runCurrent()
+
+        assertThat(viewModel.exercise(1).sets[0].actualSeconds).isEqualTo(40)
+        viewModel.skipRest()
+    }
+
+    // Left running for an hour, nobody is holding anything: the count stops
+    // where it is rather than running on behind a screen for ever.
+    @Test
+    fun anOpenHoldLeftRunningForAnHourStopsCounting() = runTest {
+        val viewModel = openHoldViewModel()
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceUntilIdle()
+
+        val timer = viewModel.uiState.value.timer
+        assertThat(timer?.isRunning).isFalse()
+        assertThat(timer?.elapsedSeconds).isEqualTo(ExerciseTimerUi.MAX_OPEN_SECONDS)
+        viewModel.resetTimer()
+        viewModel.stopTimer()
     }
 
     @Test

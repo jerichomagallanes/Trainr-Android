@@ -7,6 +7,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -100,6 +101,34 @@ class WeeklyProgressScreenTest {
         composeTestRule.onNodeWithText(string(R.string.skipped)).performClick()
 
         assertThat(tapped?.weekNumber).isEqualTo(3)
+    }
+
+    // What the week's sessions took, in minutes while there is less than an
+    // hour of them and in hours after; and nothing at all for a week whose
+    // sessions were never timed.
+    @Test
+    fun aWeekShowsWhatItsSessionsTookOnceAnyWasTimed() {
+        val first = SampleWeeklyProgress.weeks.first()
+        fun week(number: Int, trained: Int?) = WeekProgressUi(
+            weekNumber = number,
+            completedDays = 2,
+            totalDays = 3,
+            status = WeekStatus.IN_PROGRESS,
+            startDateMillis = first.startDateMillis,
+            endDateMillis = first.endDateMillis,
+            trainedMinutes = trained
+        )
+
+        composeTestRule.setContent {
+            TrainrTheme {
+                WeeklyProgressScreen(weeks = listOf(week(1, 41), week(2, 94), week(3, 120), week(4, null)))
+            }
+        }
+
+        composeTestRule.onNodeWithText("41 mins trained").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 h 34 min trained").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2 h trained").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("trained", substring = true).assertCountEquals(3)
     }
 
     @Test

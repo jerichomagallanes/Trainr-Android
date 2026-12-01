@@ -62,7 +62,11 @@ fun ExerciseTimer(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.tight)
         ) {
-            val remaining = stringResource(R.string.timer_remaining, timer.display)
+            // Counted up, the figure is what has been held, not what is left.
+            val remaining = stringResource(
+                if (timer.countsUp) R.string.timer_elapsed else R.string.timer_remaining,
+                timer.display
+            )
             Text(
                 text = timer.display,
                 style = MaterialTheme.typography.headlineSmall.copy(

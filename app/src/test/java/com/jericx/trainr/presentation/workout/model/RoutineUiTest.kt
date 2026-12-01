@@ -151,8 +151,10 @@ class RoutineUiTest {
         assertThat(timedRoutine(sets = 1).exercises.last().measuredSet).isNull()
     }
 
+    // There is nothing to count down from, so it is counted up instead: it is
+    // still a hold, and still the next one to time.
     @Test
-    fun aHoldThatDoesNotSayHowLongHasNothingToCountDownFrom() {
+    fun aHoldThatDoesNotSayHowLongIsStillTheNextOneToTime() {
         val open = timedRoutine(sets = 2).let { routine ->
             routine.copy(
                 exercises = routine.exercises.map { exercise ->
@@ -161,7 +163,9 @@ class RoutineUiTest {
             )
         }
 
-        assertThat(open.exercises.first().measuredSet).isNull()
+        val next = open.exercises.first().measuredSet
+        assertThat(next?.setNumber).isEqualTo(1)
+        assertThat(next?.targetSeconds).isNull()
     }
 
     @Test

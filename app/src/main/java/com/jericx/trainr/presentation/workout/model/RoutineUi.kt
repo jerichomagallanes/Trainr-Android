@@ -176,15 +176,12 @@ private fun ExerciseUi.notLogged(): ExerciseUi = copy(
     sets = sets.map { it.copy(isCompleted = false) }
 )
 
-// The set a countdown times: the next span of time still to be held, when it
-// says how long. A movement counted in reps has none, and the time between its
-// sets is the rest's to count.
+// The set a timer times: the next span of time still to be held. One that says
+// how long is counted down; one that does not is counted up until it is
+// stopped. A movement counted in reps has none, and the time between its sets
+// is the rest's to count.
 internal val ExerciseUi.measuredSet: ExerciseSet?
-    get() = if (measure != ExerciseMeasure.DURATION) {
-        null
-    } else {
-        sets.firstOrNull { it.isStillToHold }?.takeIf { (it.targetSeconds ?: 0) > 0 }
-    }
+    get() = if (measure != ExerciseMeasure.DURATION) null else sets.firstOrNull { it.isStillToHold }
 
 private val ExerciseSet.isStillToHold: Boolean
     get() = actualSeconds == null && !isCompleted && omittedBy == null

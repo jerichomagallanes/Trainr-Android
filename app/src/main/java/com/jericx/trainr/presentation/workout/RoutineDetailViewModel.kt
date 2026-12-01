@@ -350,8 +350,13 @@ class RoutineDetailViewModel @Inject constructor(
 
     fun updateSet(position: Int, set: ExerciseSet) {
         if (isReadOnly) return
-        val was = completionOf(position)
         val wasTicked = tickOf(position, set.setNumber)
+        val ticking = set.isCompleted && wasTicked == false
+        write(position, if (ticking) set.withTheTimeItWasHeldFor(position) else set, wasTicked)
+    }
+
+    private fun write(position: Int, set: ExerciseSet, wasTicked: Boolean?) {
+        val was = completionOf(position)
         if (set.isCompleted != wasTicked) reopen()
         _uiState.update { it.copy(routine = it.routine.updateSet(position, set)) }
         reconcileCompletion(position, was)
@@ -541,26 +546,33 @@ class RoutineDetailViewModel @Inject constructor(
 
     // One timer at a time: starting an exercise replaces whatever was running.
     //
-    // A countdown times one hold: the next set of a movement measured in time,
-    // for as long as that set asks. A movement counted in reps has nothing to
-    // time. The pause between its sets is the rest's to count, and a second
-    // clock running over the same minutes would only be one more thing to read.
+    // A timer times one hold: the next set of a movement measured in time. A
+    // set that says how long is counted down for as long as it asks; one that
+    // does not is counted up until it is stopped, and what it was held for is
+    // what gets logged. A movement counted in reps has nothing to time. The
+    // pause between its sets is the rest's to count, and a second clock
+    // running over the same minutes would only be one more thing to read.
     fun startTimer(exercise: ExerciseUi) {
         if (isReadOnly) return
         val hold = exercise.measuredSet ?: return
-        val seconds = hold.targetSeconds ?: return
+        val seconds = hold.targetSeconds?.takeIf { it > 0 }
         cancelTick()
         // Starting a movement's own countdown is starting the movement, and
         // the rest before it is over.
         cancelRest()
         beginSession()
-        val timer = ExerciseTimerUi.running(
-            position = exercise.position,
-            exerciseId = exercise.exerciseId,
-            setNumber = hold.setNumber,
-            totalSeconds = seconds,
-            nowMillis = clock.elapsedMillis()
-        )
+        val now = clock.elapsedMillis()
+        val timer = if (seconds == null) {
+            ExerciseTimerUi.countingUp(exercise.position, exercise.exerciseId, hold.setNumber, now)
+        } else {
+            ExerciseTimerUi.running(
+                position = exercise.position,
+                exerciseId = exercise.exerciseId,
+                setNumber = hold.setNumber,
+                totalSeconds = seconds,
+                nowMillis = now
+            )
+        }
         _uiState.update { it.copy(timer = timer) }
         ring(timer)
         tickJob = viewModelScope.launch { tick() }
@@ -582,10 +594,24 @@ class RoutineDetailViewModel @Inject constructor(
         tickJob = viewModelScope.launch { tick() }
     }
 
+    // Stopping a countdown is giving it up: nothing was measured to its end.
+    // Stopping a hold that was being counted up is the measurement itself, so
+    // what it was held for is written to its set.
     fun stopTimer() {
         cancelTick()
+        logTheOpenHold()
         _uiState.update { it.copy(timer = null) }
         endSessionIfNothingIsDone()
+    }
+
+    private fun logTheOpenHold() {
+        val timer = _uiState.value.timer?.takeIf { it.countsUp } ?: return
+        val held = timer.elapsed(clock.elapsedMillis())
+        if (held <= 0) return
+        _uiState.update {
+            it.copy(routine = it.routine.logMeasuredSeconds(timer.position, timer.setNumber, held))
+        }
+        viewModelScope.launch { persistFilledSets(listOf(timer.position)) }
     }
 
     fun resetTimer() {
@@ -717,6 +743,19 @@ class RoutineDetailViewModel @Inject constructor(
         timer.endsAtMillis?.let { timerAlarm.setFor(Countdown.HOLD, it) }
     }
 
+    // Ticking a set while its hold is still being counted up is stopping the
+    // watch: what it read is what was held, unless a time was typed instead.
+    private fun ExerciseSet.withTheTimeItWasHeldFor(position: Int): ExerciseSet {
+        val timer = _uiState.value.timer?.takeIf {
+            it.countsUp && it.position == position && it.setNumber == setNumber
+        }
+        if (timer == null || actualSeconds != null) return this
+        logTheOpenHold()
+        val held = _uiState.value.routine.exercises.firstOrNull { it.position == position }
+            ?.sets?.firstOrNull { it.setNumber == setNumber } ?: return this
+        return copy(actualSeconds = held.actualSeconds, actualOrigin = held.actualOrigin)
+    }
+
     // Hiding a control must not leave what it controls running. With a set
     // named, only the countdown of that set goes: a hold under way is not
     // ended by ticking a set done before it.
@@ -787,6 +826,15 @@ class RoutineDetailViewModel @Inject constructor(
             val timer = _uiState.value.timer ?: return
             val now = clock.elapsedMillis()
             val advanced = timer.advanced(now)
+
+            if (timer.countsUp) {
+                // Nothing ends an open hold but the person; the count only
+                // gives up on one left running for an hour.
+                _uiState.update { it.copy(timer = if (advanced.hasRunItsCourse) advanced.paused(now) else advanced) }
+                if (advanced.hasRunItsCourse) return
+                delay(TICK_MILLIS)
+                continue
+            }
 
             if (advanced.remainingSeconds <= 0) {
                 // A phone that slept through the end has been told on its lock

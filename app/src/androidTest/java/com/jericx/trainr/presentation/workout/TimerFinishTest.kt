@@ -1,6 +1,7 @@
 package com.jericx.trainr.presentation.workout
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -85,6 +86,30 @@ class TimerFinishTest {
         assertThat(set.actualWeightKg).isNull()
         assertThat(set.isCompleted).isFalse()
         assertThat(storedExercise(dayId).isCompleted).isFalse()
+    }
+
+    // A hold that says no length has nothing to count down from, so it is
+    // counted up, and stopping the watch is the measurement.
+    @Test
+    fun aHoldThatSaysNoLengthIsCountedUpAndStoppingItLogsWhatItWasHeldFor() {
+        val dayId = seedToday(plank().copy(sets = listOf(ExerciseSet(setNumber = 1))))
+        startTodaysWorkout()
+
+        startTimer()
+        composeTestRule.waitUntil(SETTLE_MILLIS) {
+            composeTestRule
+                .onAllNodesWithContentDescription(
+                    composeTestRule.activity.getString(R.string.timer_elapsed, "0:02")
+                )
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText(string(R.string.stop_timer)).performScrollTo().performClick()
+        composeTestRule.waitUntil(SETTLE_MILLIS) { storedSet(dayId).actualSeconds != null }
+
+        val set = storedSet(dayId)
+        assertThat(set.actualSeconds).isAtLeast(2)
+        assertThat(set.isCompleted).isFalse()
+        composeTestRule.onNodeWithText(string(R.string.timer_finished)).assertDoesNotExist()
     }
 
     // The pause between its sets is counted by the rest, so a movement counted
