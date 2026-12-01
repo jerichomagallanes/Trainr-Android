@@ -42,7 +42,9 @@ jobs:
   instrumentation:
     name: Instrumentation tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The suite already takes over half an hour on a hosted runner and grows
+    # with every screen, so the limit leaves room for a slow one.
+    timeout-minutes: 60
     permissions:
       contents: read
       checks: write
