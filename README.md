@@ -24,8 +24,8 @@ Website: [jerichomagallanes.github.io/Trainr](https://jerichomagallanes.github.i
 - **Two Ways to Finish**: Log the whole session at its prescribed numbers, or save what you have done and stop
 - **Rest Between Sets**: A countdown starts when you tick a set and runs for as long as that exercise asks; choose the rest for each one, or turn it off
 - **Timer Alerts**: When a rest or a timed set ends with your phone locked or another app in front, a notification says so
-- **Workout Clock**: See how long the session has taken, from the first set you tick to the last; the plan shows a workout in progress with the way back into it, and what each finished workout took
-- **Built-in Timer**: Count down a timed exercise one set at a time, without leaving the session
+- **Workout Clock**: See how long the session has taken, from the first set you tick to the last; the plan shows a workout in progress with the way back into it and what each finished workout took, and the progress screen adds up each week
+- **Built-in Timer**: Count down a timed exercise one set at a time, without leaving the session; a timed set with no length is counted up instead
 - **Video Tutorials**: A hand-checked YouTube demonstration for each exercise in the catalog
 - **Rescheduling**: Long-press a session to drag it onto another weekday
 - **Week by Week**: Generate the next week from what you actually lifted, repeat any past week for free, or rewrite the week you are in
