@@ -5,8 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!--
-        Both are for one thing: saying a rest between sets is over while the
-        phone is locked. The second lets that alarm outlive the app's process.
+        Both are for one thing: saying a rest, or a timed set, is over while
+        the phone is locked. The second lets that alarm outlive the app's process.
         It is granted by default up to Android 13 and is the person's to grant
         from Android 14; without it the alarm is kept only while the app is.
     -->
@@ -51,7 +51,7 @@
         </activity>
 
         <receiver
-            android:name=".data.alerts.RestAlarmReceiver"
+            android:name=".data.alerts.TimerAlarmReceiver"
             android:exported="false" />
     </application>
 

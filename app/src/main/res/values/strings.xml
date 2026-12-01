@@ -848,8 +848,14 @@
     <string name="session_took_description">Workout took %1$s</string>
     <string name="rest_over_title">Rest is over</string>
     <string name="rest_over_body">Time for your next set.</string>
-    <string name="rest_channel_name">Rest timer</string>
-    <string name="rest_channel_description">Tells you when a rest between sets is over.</string>
+    <string name="hold_over_title">Time is up</string>
+    <string name="hold_over_body">Tick the set when you\'re done.</string>
+    <string name="timers_channel_name">Workout timers</string>
+    <string name="timers_channel_description">Tells you when a rest or a timed set is over.</string>
+    <string name="session_bar_title">Workout in progress</string>
+    <string name="session_bar_resume">Resume</string>
+    <string name="session_bar_description">Workout in progress, %1$s: %2$s. Resume.</string>
+    <string name="session_took_format">Took %1$s</string>
 
     <!-- Supersets -->
     <string name="superset_label">Superset %1$s</string>

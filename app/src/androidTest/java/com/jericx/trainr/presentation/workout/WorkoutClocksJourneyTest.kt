@@ -6,7 +6,9 @@ import android.os.SystemClock
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,7 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.jericx.trainr.R
-import com.jericx.trainr.data.alerts.RestNotification
+import com.jericx.trainr.data.alerts.TimerNotification
 import com.jericx.trainr.data.local.TrainrDatabase
 import com.jericx.trainr.data.preferences.ThemePreferences
 import com.jericx.trainr.domain.diagnostics.Breadcrumbs
@@ -35,6 +37,7 @@ import com.jericx.trainr.domain.purchases.AdjustmentGate
 import com.jericx.trainr.domain.purchases.FreeGenerationAllowance
 import com.jericx.trainr.domain.purchases.ProGate
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.domain.time.Countdown
 import com.jericx.trainr.presentation.AppContent
 import com.jericx.trainr.presentation.Screen
 import com.jericx.trainr.presentation.workout.util.WorkoutWeek
@@ -49,13 +52,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// The whole of it, with nothing stood in: a set ticked on the workout, the
-// phone put to sleep beside the bench, and the end of the rest said on the lock
-// screen. In front, the same rest ends with nothing posted, because there the
-// screen says it.
+// The clocks of a workout with nothing stood in. A set ticked or a hold started,
+// the phone put to sleep beside the bench, and the end of the countdown said on
+// the lock screen; in front, the same rest ends with nothing posted, because
+// there the screen says it. And the session itself: under way on the plan, with
+// the way back into it, once the workout has been left.
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
-class RestOnTheLockScreenTest {
+class WorkoutClocksJourneyTest {
 
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -82,7 +86,7 @@ class RestOnTheLockScreenTest {
     fun setUp() {
         hiltRule.inject()
         database.clearAllTables()
-        RestNotification.dismiss(context)
+        TimerNotification.dismissAll(context)
     }
 
     // A screen left off would fail every test that runs after this one.
@@ -90,7 +94,7 @@ class RestOnTheLockScreenTest {
     fun tearDown() {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
-        RestNotification.dismiss(context)
+        TimerNotification.dismissAll(context)
     }
 
     @Test
@@ -102,6 +106,24 @@ class RestOnTheLockScreenTest {
         shell("input keyevent KEYCODE_SLEEP")
 
         assertThat(waitUntilSaid(REST_SECONDS * 1_000L + PATIENCE_MILLIS)).isTrue()
+    }
+
+    // A plank is held with the phone on the floor, and the screen goes dark
+    // long before a long hold is over.
+    @Test
+    fun aHoldThatEndsWithThePhoneAsleepOnTheWorkoutIsSaidOnTheLockScreen() {
+        seedToday()
+        startTodaysWorkout()
+        composeTestRule.onNodeWithText(string(R.string.start_timer)).performScrollTo().performClick()
+        composeTestRule.waitUntil(PATIENCE_MILLIS) {
+            composeTestRule.onAllNodesWithText(string(R.string.exercise_in_progress))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        shell("input keyevent KEYCODE_SLEEP")
+
+        assertThat(waitUntilSaid(HOLD_SECONDS * 1_000L + PATIENCE_MILLIS, Countdown.HOLD)).isTrue()
+        assertThat(isSaid(Countdown.REST)).isFalse()
     }
 
     @Test
@@ -118,6 +140,32 @@ class RestOnTheLockScreenTest {
         assertThat(waitUntilSaid(SETTLE_MILLIS)).isFalse()
     }
 
+    // The session is the day's, not the screen's, so the plan knows of it: the
+    // way back into it stands where "Start today's workout" was.
+    @Test
+    fun aWorkoutLeftUnderWayIsOnThePlanWithTheWayBackIntoIt() {
+        seedToday()
+        startTodaysWorkout()
+        tickTheFirstSet()
+
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        val bar = string(R.string.session_bar_title)
+        composeTestRule.waitUntil(PATIENCE_MILLIS) {
+            composeTestRule.onAllNodesWithContentDescription(bar, substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).assertDoesNotExist()
+
+        composeTestRule.onAllNodesWithContentDescription(bar, substring = true).onFirst().performClick()
+
+        waitFor("Bicep Curls")
+        composeTestRule.onNodeWithContentDescription(
+            composeTestRule.activity.getString(R.string.session_time_description, ""),
+            substring = true
+        ).assertIsDisplayed()
+    }
+
     private fun tickTheFirstSet() {
         composeTestRule.onAllNodesWithContentDescription(string(R.string.set_complete))
             .onFirst().performScrollTo().performClick()
@@ -127,16 +175,16 @@ class RestOnTheLockScreenTest {
         }
     }
 
-    private fun isSaid(): Boolean =
-        notifications.activeNotifications.any { it.id == RestNotification.ID }
+    private fun isSaid(countdown: Countdown = Countdown.REST): Boolean =
+        notifications.activeNotifications.any { it.id == TimerNotification.idOf(countdown) }
 
-    private fun waitUntilSaid(withinMillis: Long): Boolean {
+    private fun waitUntilSaid(withinMillis: Long, countdown: Countdown = Countdown.REST): Boolean {
         val deadline = SystemClock.elapsedRealtime() + withinMillis
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (isSaid()) return true
+            if (isSaid(countdown)) return true
             Thread.sleep(POLL_MILLIS)
         }
-        return isSaid()
+        return isSaid(countdown)
     }
 
     private fun shell(command: String) {
@@ -156,6 +204,15 @@ class RestOnTheLockScreenTest {
         ),
         durationMinutes = 2,
         restTime = REST_SECONDS
+    )
+
+    private fun plank() = WorkoutExercise(
+        exerciseKey = "plank",
+        name = "Plank",
+        measure = ExerciseMeasure.DURATION,
+        sets = listOf(ExerciseSet(setNumber = 1, targetSeconds = HOLD_SECONDS)),
+        durationMinutes = 1,
+        sortOrder = 1
     )
 
     private fun seedToday() = runBlocking {
@@ -184,9 +241,9 @@ class RestOnTheLockScreenTest {
                         title = "Arms",
                         status = WorkoutStatus.NOT_STARTED,
                         duration = 10,
-                        exerciseCount = 1,
+                        exerciseCount = 2,
                         equipment = emptyList(),
-                        exercises = listOf(curls())
+                        exercises = listOf(curls(), plank())
                     )
                 )
             )
@@ -240,6 +297,7 @@ class RestOnTheLockScreenTest {
 
     private companion object {
         const val REST_SECONDS = 5
+        const val HOLD_SECONDS = 5
         const val PATIENCE_MILLIS = 10_000L
         const val SETTLE_MILLIS = 5_000L
         const val POLL_MILLIS = 100L

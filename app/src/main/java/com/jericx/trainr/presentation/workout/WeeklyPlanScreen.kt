@@ -66,7 +66,9 @@ import com.jericx.trainr.presentation.purchases.ProLinks
 import com.jericx.trainr.presentation.purchases.openLink
 import com.jericx.trainr.presentation.unstuck.TodayAdjustmentKind
 import com.jericx.trainr.presentation.workout.components.ReorderableDayList
+import com.jericx.trainr.presentation.workout.components.SessionBar
 import com.jericx.trainr.presentation.workout.components.StatusChip
+import com.jericx.trainr.presentation.workout.components.rememberSessionSeconds
 import com.jericx.trainr.presentation.workout.model.StatusTone
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
 import com.jericx.trainr.presentation.workout.util.WorkoutDateFormatter
@@ -541,7 +543,17 @@ fun WeeklyPlanScreen(
         }
 
         val next = state.nextWorkout
+        // A session already under way comes before the next one to start: the
+        // way back into it stands where the start button would.
+        val live = state.liveSession.takeUnless { isBrowsedWeek }
+        val liveSeconds = rememberSessionSeconds(live?.sessionClock)
         when {
+            live != null && liveSeconds != null -> SessionBar(
+                title = live.day.title,
+                seconds = liveSeconds,
+                onResume = { onDayClick(live.day) }
+            )
+
             next != null && !isBrowsedWeek -> TrainrButton(
                 text = stringResource(
                     if (state.nextWorkoutIsToday) R.string.start_todays_workout

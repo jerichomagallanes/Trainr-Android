@@ -36,14 +36,7 @@ fun SessionClock(
     modifier: Modifier = Modifier,
     now: () -> Long = System::currentTimeMillis
 ) {
-    val seconds by produceState(initialValue = session.seconds(now()), session) {
-        value = session.seconds(now())
-        while (session.isRunning) {
-            delay(TICK_MILLIS)
-            value = session.seconds(now())
-        }
-    }
-    val shown = seconds ?: return
+    val shown = rememberSessionSeconds(session, now) ?: return
 
     val colors = MaterialTheme.trainrColors
     val time = SessionClockUi.display(shown)
@@ -74,6 +67,23 @@ fun SessionClock(
             color = if (session.isRunning) colors.onSurface else colors.onSurfaceMuted
         )
     }
+}
+
+// How long the session has taken, counted afresh every second while it is
+// going. Null when there is no session, or none worth showing.
+@Composable
+fun rememberSessionSeconds(
+    session: SessionClockUi?,
+    now: () -> Long = System::currentTimeMillis
+): Int? {
+    val seconds by produceState(initialValue = session?.seconds(now()), session) {
+        value = session?.seconds(now())
+        while (session?.isRunning == true) {
+            delay(TICK_MILLIS)
+            value = session.seconds(now())
+        }
+    }
+    return seconds
 }
 
 private const val TICK_MILLIS = 1000L

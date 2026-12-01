@@ -72,7 +72,7 @@ import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.common.theme.trainrColors
 import com.jericx.trainr.presentation.workout.components.ExerciseCard
 import com.jericx.trainr.presentation.workout.components.ExerciseTimer
-import com.jericx.trainr.presentation.workout.components.AskToNotifyOnFirstRest
+import com.jericx.trainr.presentation.workout.components.AskToNotifyOnFirstCountdown
 import com.jericx.trainr.presentation.workout.components.RestBar
 import com.jericx.trainr.presentation.workout.components.SessionClock
 import com.jericx.trainr.presentation.workout.components.rememberTimerAlert
@@ -130,9 +130,11 @@ fun RoutineDetailRoute(
             view.announceForAccessibility(restOver)
         }
     }
-    AskToNotifyOnFirstRest(isResting = state.rest != null)
-    LaunchedEffect(viewModel, timerAlert) {
-        viewModel.timerFinished.collect { timerAlert() }
+    AskToNotifyOnFirstCountdown(isCountingDown = state.rest != null || state.timer?.isRunning == true)
+    LaunchedEffect(viewModel, timerAlert, lifecycle) {
+        viewModel.timerFinished.collect {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) timerAlert()
+        }
     }
 
     LaunchedEffect(finishEarlyRequested) {

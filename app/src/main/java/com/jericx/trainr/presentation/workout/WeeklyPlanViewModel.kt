@@ -20,6 +20,7 @@ import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.domain.unstuck.TrainingPreference
 import com.jericx.trainr.presentation.Screen
 import com.jericx.trainr.presentation.unstuck.TodayAdjustmentKind
+import com.jericx.trainr.presentation.workout.model.SessionClockUi
 import com.jericx.trainr.presentation.workout.model.derivedEquipment
 import com.jericx.trainr.presentation.workout.model.derivedExerciseCount
 import com.jericx.trainr.presentation.workout.model.remainingMinutes
@@ -59,6 +60,11 @@ data class WeeklyPlanDay(
         get() = isPast && day.status != WorkoutStatus.COMPLETED
 
     val isFrozen: Boolean get() = isPast || day.status == WorkoutStatus.COMPLETED
+
+    // How long the session took, once it is finished and was timed: what the
+    // card shows in place of the length the plan gave it.
+    val tookMinutes: Int?
+        get() = SessionClockUi.of(day.startedAt, day.completedAt)?.tookMinutes
 
     // Logged work is never touched, so a workout that holds any cannot be
     // taken away; a finished or past one is a record and cannot be reshaped.
@@ -105,7 +111,19 @@ data class WeeklyPlanUiState(
         }
 
     val nextWorkoutIsToday: Boolean get() = nextWorkout?.isToday == true
+
+    // The session under way, if there is one: begun and not finished, in a
+    // week that can still be trained. The newest, should two be open at once.
+    // Whether it has stood too long to count is the clock's to say, since
+    // that changes as the screen is looked at.
+    val liveSession: WeeklyPlanDay?
+        get() = days.takeUnless { weekHasEnded }
+            ?.filter { it.day.startedAt != null && it.day.completedAt == null }
+            ?.maxByOrNull { it.day.startedAt ?: 0L }
 }
+
+val WeeklyPlanDay.sessionClock: SessionClockUi?
+    get() = SessionClockUi.of(day.startedAt, day.completedAt)
 
 @HiltViewModel
 class WeeklyPlanViewModel @Inject constructor(

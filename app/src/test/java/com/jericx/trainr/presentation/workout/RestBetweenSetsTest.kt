@@ -12,6 +12,7 @@ import com.jericx.trainr.domain.model.WorkoutStatus
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.repository.AdjustmentRepository
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.domain.time.Countdown
 import com.jericx.trainr.domain.time.ElapsedClock
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.presentation.Screen
@@ -90,7 +91,7 @@ class RestBetweenSetsTest {
 
     private fun TestScope.viewModel(
         plan: WeeklyWorkoutPlan,
-        alarm: RecordingRestAlarm = RecordingRestAlarm(),
+        alarm: RecordingTimerAlarm = RecordingTimerAlarm(),
         clock: ElapsedClock = ElapsedClock { testScheduler.currentTime }
     ): RoutineDetailViewModel {
         val repository = mockk<UserRepository>(relaxed = true).also {
@@ -254,19 +255,19 @@ class RestBetweenSetsTest {
     // is handed to the system as well, for the lock screen to say.
     @Test
     fun theAlarmIsSetForTheMomentTheRestEnds() = runTest {
-        val alarm = RecordingRestAlarm()
+        val alarm = RecordingTimerAlarm()
         val viewModel = viewModel(plan(rows, squats), alarm)
         val started = testScheduler.currentTime
 
         viewModel.tick(position = 1, setNumber = 1)
         runCurrent()
 
-        assertThat(alarm.endsAtMillis).isEqualTo(started + 90_000)
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isEqualTo(started + 90_000)
     }
 
     @Test
     fun moreTimeMovesTheAlarmWithTheRest() = runTest {
-        val alarm = RecordingRestAlarm()
+        val alarm = RecordingTimerAlarm()
         val viewModel = viewModel(plan(rows, squats), alarm)
         val started = testScheduler.currentTime
 
@@ -274,33 +275,33 @@ class RestBetweenSetsTest {
         runCurrent()
         viewModel.extendRest()
 
-        assertThat(alarm.endsAtMillis)
+        assertThat(alarm.endsAtMillis(Countdown.REST))
             .isEqualTo(started + (90 + RoutineDetailViewModel.REST_STEP_SECONDS) * 1000L)
     }
 
     @Test
     fun aRestThatIsSkippedOrTakenBackCallsItsAlarmOff() = runTest {
-        val alarm = RecordingRestAlarm()
+        val alarm = RecordingTimerAlarm()
         val viewModel = viewModel(plan(rows, squats), alarm)
 
         viewModel.tick(position = 1, setNumber = 1)
         runCurrent()
         viewModel.skipRest()
-        assertThat(alarm.endsAtMillis).isNull()
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isNull()
 
         viewModel.tick(position = 2, setNumber = 1)
         runCurrent()
-        assertThat(alarm.endsAtMillis).isNotNull()
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isNotNull()
         viewModel.tick(position = 2, setNumber = 1, done = false)
         runCurrent()
-        assertThat(alarm.endsAtMillis).isNull()
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isNull()
     }
 
     // Calling it off as the rest runs out would race the alarm it is: the
     // screen's own count and the system's reach the end together.
     @Test
     fun aRestThatRunsOutLeavesItsAlarmToRing() = runTest {
-        val alarm = RecordingRestAlarm()
+        val alarm = RecordingTimerAlarm()
         val viewModel = viewModel(plan(rows, squats), alarm)
 
         viewModel.tick(position = 2, setNumber = 1)
@@ -308,19 +309,19 @@ class RestBetweenSetsTest {
         runCurrent()
 
         assertThat(viewModel.uiState.value.rest).isNull()
-        assertThat(alarm.timesCalledOff).isEqualTo(0)
+        assertThat(alarm.timesCalledOff(Countdown.REST)).isEqualTo(0)
     }
 
     @Test
     fun withNoRestRunningThereIsNothingToCallOff() = runTest {
-        val alarm = RecordingRestAlarm()
+        val alarm = RecordingTimerAlarm()
         val viewModel = viewModel(plan(exercise(30, "bent_over_row", rest = 0), squats), alarm)
 
         viewModel.tick(position = 1, setNumber = 1)
         viewModel.skipRest()
         runCurrent()
 
-        assertThat(alarm.timesCalledOff).isEqualTo(0)
+        assertThat(alarm.timesCalledOff(Countdown.REST)).isEqualTo(0)
     }
 
     // The lock screen said it when it happened. Coming back to the phone, the

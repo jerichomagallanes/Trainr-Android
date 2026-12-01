@@ -156,6 +156,7 @@ fun ReorderableDayList(
                     finishedEarly = planDay.finishKind == FinishKind.PARTIAL,
                     isAdjusted = planDay.isAdjusted,
                     minutes = planDay.minutes,
+                    tookMinutes = planDay.tookMinutes,
                     exerciseCount = planDay.exerciseCount,
                     equipment = planDay.equipment,
                     onClick = { onDayClick(planDay.day) },

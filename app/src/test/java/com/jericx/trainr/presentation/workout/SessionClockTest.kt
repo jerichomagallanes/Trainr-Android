@@ -132,7 +132,7 @@ class SessionClockTest {
             SampleWorkoutData.catalog,
             ElapsedClock { testScheduler.currentTime },
             WallClock { now },
-            RecordingRestAlarm()
+            RecordingTimerAlarm()
         ).also { advanceUntilIdle() }
     }
 

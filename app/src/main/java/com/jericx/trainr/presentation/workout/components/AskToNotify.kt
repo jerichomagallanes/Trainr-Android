@@ -12,18 +12,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 
-// Leave to say a rest is over on the lock screen, asked for the first time a
-// rest runs: that is the moment the question explains itself. It is asked
-// once. Someone who said no is not asked again every time they tick a set.
+// Leave to say a countdown is over on the lock screen, asked for the first
+// time one runs, a rest or a hold: that is the moment the question explains
+// itself. It is asked once. Someone who said no is not asked again every time
+// they tick a set.
 @Composable
-fun AskToNotifyOnFirstRest(isResting: Boolean) {
+fun AskToNotifyOnFirstCountdown(isCountingDown: Boolean) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
 
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    LaunchedEffect(isResting) {
-        if (!isResting || context.mayNotify() || context.wasAsked()) return@LaunchedEffect
+    LaunchedEffect(isCountingDown) {
+        if (!isCountingDown || context.mayNotify() || context.wasAsked()) return@LaunchedEffect
         context.rememberAsking()
         ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -40,5 +41,5 @@ private fun Context.rememberAsking() = preferences().edit { putBoolean(KEY_ASKED
 
 private fun Context.preferences() = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-private const val PREFERENCES = "rest_alerts"
+private const val PREFERENCES = "timer_alerts"
 private const val KEY_ASKED = "asked_to_notify"

@@ -16,8 +16,9 @@ import com.jericx.trainr.R
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.repository.AdjustmentRepository
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.domain.time.Countdown
 import com.jericx.trainr.domain.time.ElapsedClock
-import com.jericx.trainr.domain.time.RestAlarm
+import com.jericx.trainr.domain.time.TimerAlarm
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.ActualOrigin
 import com.jericx.trainr.domain.unstuck.AdjustmentProposal
@@ -117,7 +118,7 @@ class RoutineDetailViewModelTest {
         allowance: AdjustmentAllowance = FakeAllowance(),
         clock: ElapsedClock = TestClock(testScheduler),
         wallClock: WallClock = TestWallClock(),
-        restAlarm: RestAlarm = RecordingRestAlarm()
+        timerAlarm: TimerAlarm = RecordingTimerAlarm()
     ) = RoutineDetailViewModel(
         SavedStateHandle(
             mapOf(
@@ -131,7 +132,7 @@ class RoutineDetailViewModelTest {
         SampleWorkoutData.catalog,
         clock,
         wallClock,
-        restAlarm
+        timerAlarm
     )
 
     // A week that is over turns its days into records, so a fixture meant to be
@@ -537,6 +538,118 @@ class RoutineDetailViewModelTest {
             )
         )
     )
+
+    // The screen stops counting when the phone sleeps, and a plank is held
+    // with the phone on the floor, so the end of a hold is handed to the
+    // system as well, for the lock screen to say.
+    private fun TestScope.heldViewModel(
+        alarm: RecordingTimerAlarm,
+        clock: ElapsedClock = TestClock(testScheduler)
+    ) = viewModel(
+        dayNumber = 1,
+        repository = repositoryWith(timedPlan),
+        clock = clock,
+        timerAlarm = alarm
+    ).also { advanceUntilIdle() }
+
+    @Test
+    fun startingAHoldHandsItsEndToTheAlarm() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = heldViewModel(alarm)
+        val started = testScheduler.currentTime
+
+        viewModel.startTimer(viewModel.exercise(1))
+
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isEqualTo(started + HOLD_SECONDS * 1_000L)
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isNull()
+        viewModel.stopTimer()
+    }
+
+    // A hold that is paused is not one the lock screen should end, and one
+    // carried on again ends later than it would have.
+    @Test
+    fun pausingCallsTheAlarmOffAndResumingSetsItForTheNewEnd() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = heldViewModel(alarm)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        advanceTimeBy(10_000)
+        runCurrent()
+        viewModel.pauseTimer()
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isNull()
+
+        advanceTimeBy(60_000)
+        runCurrent()
+        viewModel.resumeTimer()
+
+        assertThat(alarm.endsAtMillis(Countdown.HOLD))
+            .isEqualTo(testScheduler.currentTime + (HOLD_SECONDS - 10) * 1_000L)
+        viewModel.stopTimer()
+    }
+
+    @Test
+    fun stoppingOrResettingAHoldCallsItsAlarmOff() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = heldViewModel(alarm)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        viewModel.stopTimer()
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isNull()
+
+        viewModel.startTimer(viewModel.exercise(1))
+        viewModel.resetTimer()
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isNull()
+        viewModel.stopTimer()
+    }
+
+    @Test
+    fun tickingTheSetBeingHeldCallsItsAlarmOff() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = heldViewModel(alarm)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        viewModel.updateSet(1, viewModel.exercise(1).sets.single().copy(isCompleted = true))
+        advanceUntilIdle()
+
+        assertThat(alarm.endsAtMillis(Countdown.HOLD)).isNull()
+    }
+
+    // Calling it off as the hold runs out would race the alarm it is: the
+    // screen's own count and the system's reach the end together.
+    @Test
+    fun aHoldThatRunsOutLeavesItsAlarmToRing() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = heldViewModel(alarm)
+
+        viewModel.startTimer(viewModel.exercise(1))
+        val calledOffBefore = alarm.timesCalledOff(Countdown.HOLD)
+        advanceTimeBy(HOLD_SECONDS * 1_000L)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.timer?.isFinished).isTrue()
+        assertThat(alarm.timesCalledOff(Countdown.HOLD)).isEqualTo(calledOffBefore)
+    }
+
+    // The lock screen said it when it happened. Coming back to the phone, the
+    // hold is logged and nothing rings for an end that is minutes old.
+    @Test
+    fun aHoldThePhoneSleptThroughIsLoggedButNotPlayedBack() = runTest {
+        val clock = TestClock(testScheduler)
+        val viewModel = heldViewModel(RecordingTimerAlarm(), clock)
+        val alerts = mutableListOf<Unit>()
+        val collecting = launch { viewModel.timerFinished.toList(alerts) }
+
+        viewModel.startTimer(viewModel.exercise(1))
+        runCurrent()
+        clock.skewMillis += 5 * 60_000L
+        advanceTimeBy(1_000)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.timer?.isFinished).isTrue()
+        assertThat(viewModel.exercise(1).sets.single().actualSeconds).isEqualTo(HOLD_SECONDS)
+        assertThat(alerts).isEmpty()
+        collecting.cancel()
+    }
 
     @Test
     fun theCountdownKeepsRunningRightUpToTheLastSecond() = runTest {

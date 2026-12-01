@@ -28,7 +28,8 @@ class WorkoutDayCardTest {
         exerciseCount: Int,
         status: WorkoutStatus = WorkoutStatus.NOT_STARTED,
         finishedEarly: Boolean = false,
-        performedWork: Boolean = false
+        performedWork: Boolean = false,
+        tookMinutes: Int? = null
     ) {
         val day = WorkoutDay(
             id = 1,
@@ -52,7 +53,8 @@ class WorkoutDayCardTest {
                     weekday = "Monday",
                     day = day,
                     onClick = {},
-                    finishedEarly = finishedEarly
+                    finishedEarly = finishedEarly,
+                    tookMinutes = tookMinutes
                 )
             }
         }
@@ -64,6 +66,29 @@ class WorkoutDayCardTest {
 
         composeTestRule.onNodeWithText("45 mins").assertIsDisplayed()
         composeTestRule.onNodeWithText("6 Exercises").assertIsDisplayed()
+    }
+
+    // For a workout that is over, what it took is the number worth reading,
+    // so it stands where the length the plan gave the day did.
+    @Test
+    fun aFinishedWorkoutThatWasTimedShowsWhatItTook() {
+        setCard(
+            duration = 45, exerciseCount = 6, status = WorkoutStatus.COMPLETED,
+            performedWork = true, tookMinutes = 41
+        )
+
+        composeTestRule.onNodeWithText("Took 41 mins").assertIsDisplayed()
+        composeTestRule.onNodeWithText("45 mins").assertDoesNotExist()
+    }
+
+    // A set ticked is a workout begun, whatever the stored status says until
+    // a whole exercise is finished.
+    @Test
+    fun aWorkoutWithASetTickedReadsAsInProgress() {
+        setCard(duration = 45, exerciseCount = 6, performedWork = true)
+
+        composeTestRule.onNodeWithText(string(R.string.status_in_progress)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(string(R.string.not_started)).assertDoesNotExist()
     }
 
     @Test

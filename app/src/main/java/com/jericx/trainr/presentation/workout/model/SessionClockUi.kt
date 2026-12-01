@@ -17,7 +17,17 @@ data class SessionClockUi(
         return if (span < 0 || span >= STALE_AFTER_MILLIS) null else (span / MILLIS_PER_SECOND).toInt()
     }
 
+    // What a finished session took, in whole minutes and never fewer than
+    // one. Null while it is still going, and whenever seconds() is.
+    val tookMinutes: Int?
+        get() = endedAtMillis?.let { seconds(it) }
+            ?.let { ((it + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).coerceAtLeast(1) }
+
     companion object {
+        // The clock of a day, when it has one: a day begun.
+        fun of(startedAtMillis: Long?, completedAtMillis: Long?): SessionClockUi? =
+            startedAtMillis?.let { SessionClockUi(it, completedAtMillis) }
+
         // Minutes and seconds, and hours only once there is one.
         fun display(seconds: Int): String {
             val hours = seconds / SECONDS_PER_HOUR
