@@ -25,7 +25,14 @@ data class ExerciseUi(
     val steps: List<String> = emptyList(),
     // Every injury the client declared that this movement asks care with.
     val cautions: List<Injury> = emptyList(),
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    // How long the countdown between this movement's sets runs. Zero is none.
+    val restSeconds: Int = 0,
+    // Movements that share a group are a superset; the letter is what the
+    // card calls it, and is null once the rest of the superset is not in
+    // today's session.
+    val supersetGroup: Int? = null,
+    val supersetLetter: Int? = null
 ) {
     // A weight never lifted before is the app's guess from the profile, and
     // the card says so.

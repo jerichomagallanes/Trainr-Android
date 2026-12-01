@@ -169,4 +169,69 @@ sealed class Screen(val route: String) {
 
         fun createRoute(id: Long) = "edit_preference/$id"
     }
+
+    // A nested graph for the same reason Adjust is one: the draft lives in a
+    // view model scoped to this entry, so it is there for the picker and the
+    // exercise page and gone the moment the edit is saved or thrown away.
+    // The week is not carried: only the newest one can be edited, and an older
+    // one is a record.
+    data object EditWorkout : Screen("edit_workout_graph/{dayNumber}?dayId={dayId}") {
+        const val ARG_DAY_NUMBER = "dayNumber"
+        const val ARG_DAY_ID = "dayId"
+
+        // A workout being built has no row yet; the slot says where it goes.
+        const val NEW_DAY = 0L
+
+        fun createRoute(dayNumber: Int, dayId: Long = NEW_DAY) =
+            "edit_workout_graph/$dayNumber?dayId=$dayId"
+    }
+    data object WorkoutEditor : Screen("workout_editor")
+    data object ExercisePicker : Screen("exercise_picker?replacing={replacing}") {
+        const val ARG_REPLACING = "replacing"
+
+        // Adding, not replacing: no exercise in the draft is being swapped.
+        const val NOTHING = -1
+
+        fun createRoute(replacing: Int = NOTHING) = "exercise_picker?replacing=$replacing"
+    }
+    data object ExerciseDetail : Screen("exercise_detail/{exerciseKey}?replacing={replacing}&offer={offer}") {
+        const val ARG_EXERCISE_KEY = "exerciseKey"
+        const val ARG_REPLACING = "replacing"
+
+        // Whether the page may put the movement into the workout. Opened on a
+        // movement already in it, there is nothing to offer.
+        const val ARG_OFFER = "offer"
+
+        fun createRoute(
+            exerciseKey: String,
+            replacing: Int = ExercisePicker.NOTHING,
+            offer: Boolean = false
+        ) = "exercise_detail/$exerciseKey?replacing=$replacing&offer=$offer"
+    }
+    data object OwnExercise : Screen("own_exercise?name={name}&replacing={replacing}&editing={editing}") {
+        const val ARG_NAME = "name"
+        const val ARG_REPLACING = "replacing"
+
+        // The key of one of theirs to change, rather than a new one to make.
+        const val ARG_EDITING = "editing"
+
+        // What the picker hands back to itself once a movement has been made.
+        const val RESULT_CREATED = "createdExercise"
+
+        // Set when one of theirs was deleted from its page, so the list the
+        // page was opened from stops offering it.
+        const val RESULT_DELETED = "deletedExercise"
+
+        // Set when one of theirs was changed, so the pages under the form show
+        // it as it now is.
+        const val RESULT_EDITED = "editedExercise"
+
+        // What was typed in the search is most often the name they wanted.
+        fun createRoute(
+            name: String = "",
+            replacing: Int = ExercisePicker.NOTHING,
+            editing: String = ""
+        ) = "own_exercise?name=${android.net.Uri.encode(name)}&replacing=$replacing" +
+            "&editing=${android.net.Uri.encode(editing)}"
+    }
 }

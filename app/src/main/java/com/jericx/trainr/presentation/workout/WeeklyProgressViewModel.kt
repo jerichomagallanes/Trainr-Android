@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.presentation.workout.model.SessionClockUi
 import com.jericx.trainr.presentation.workout.model.WeekProgressUi
 import com.jericx.trainr.presentation.workout.model.WeekStatus
 import com.jericx.trainr.presentation.workout.util.WorkoutWeek
@@ -105,7 +106,13 @@ class WeeklyProgressViewModel @Inject constructor(
                 totalDays = total,
                 status = status,
                 startDateMillis = start,
-                endDateMillis = WorkoutWeek.dateOfDay(start, LAST_ISO_DAY)
+                endDateMillis = WorkoutWeek.dateOfDay(start, LAST_ISO_DAY),
+                // The same minutes each workout's card shows, so the week's
+                // figure is the sum of what can be read off its days.
+                trainedMinutes = plan.workoutDays
+                    .mapNotNull { SessionClockUi.of(it.startedAt, it.completedAt)?.tookMinutes }
+                    .takeIf { it.isNotEmpty() }
+                    ?.sum()
             )
         }
     }

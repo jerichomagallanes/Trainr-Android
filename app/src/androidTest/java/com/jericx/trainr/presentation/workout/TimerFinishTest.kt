@@ -1,6 +1,7 @@
 package com.jericx.trainr.presentation.workout
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -87,23 +88,41 @@ class TimerFinishTest {
         assertThat(storedExercise(dayId).isCompleted).isFalse()
     }
 
-    // Running out is nobody doing the work: the numbers it used to write became
-    // next week's anchor.
+    // A hold that says no length has nothing to count down from, so it is
+    // counted up, and stopping the watch is the measurement.
     @Test
-    fun aCountdownRunningOutOnAnExerciseCountedInRepsLogsNothing() {
-        val dayId = seedToday(curls())
+    fun aHoldThatSaysNoLengthIsCountedUpAndStoppingItLogsWhatItWasHeldFor() {
+        val dayId = seedToday(plank().copy(sets = listOf(ExerciseSet(setNumber = 1))))
         startTodaysWorkout()
 
         startTimer()
-        waitForTheEnd(BLOCK_SECONDS)
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(SETTLE_MILLIS) {
+            composeTestRule
+                .onAllNodesWithContentDescription(
+                    composeTestRule.activity.getString(R.string.timer_elapsed, "0:02")
+                )
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText(string(R.string.stop_timer)).performScrollTo().performClick()
+        composeTestRule.waitUntil(SETTLE_MILLIS) { storedSet(dayId).actualSeconds != null }
 
         val set = storedSet(dayId)
-        assertThat(set.actualReps).isNull()
-        assertThat(set.actualWeightKg).isNull()
+        assertThat(set.actualSeconds).isAtLeast(2)
+        assertThat(set.isCompleted).isFalse()
+        composeTestRule.onNodeWithText(string(R.string.timer_finished)).assertDoesNotExist()
+    }
+
+    // The pause between its sets is counted by the rest, so a movement counted
+    // in reps offers no countdown of its own to start.
+    @Test
+    fun anExerciseCountedInRepsOffersNoCountdown() {
+        val dayId = seedToday(curls())
+        startTodaysWorkout(showing = "Bicep Curls")
+
+        composeTestRule.onNodeWithText(string(R.string.start_timer)).assertDoesNotExist()
+        val set = storedSet(dayId)
         assertThat(set.actualSeconds).isNull()
         assertThat(set.isCompleted).isFalse()
-        assertThat(storedExercise(dayId).isCompleted).isFalse()
     }
 
     private fun plank() = WorkoutExercise(
@@ -175,7 +194,7 @@ class TimerFinishTest {
         checkNotNull(users.getWeeklyWorkoutPlan(userId, 1)).workoutDays.single().id
     }
 
-    private fun startTodaysWorkout() {
+    private fun startTodaysWorkout(showing: String = string(R.string.start_timer)) {
         composeTestRule.setContent {
             AppContent(
                 versionName = "1.0",
@@ -188,7 +207,7 @@ class TimerFinishTest {
         }
         waitFor(string(R.string.start_todays_workout))
         composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).performClick()
-        waitFor(string(R.string.start_timer))
+        waitFor(showing)
     }
 
     private fun waitFor(text: String) {
@@ -225,7 +244,6 @@ class TimerFinishTest {
     private companion object {
         const val TODAY_TITLE = "Core"
         const val HOLD_SECONDS = 5
-        const val BLOCK_SECONDS = 60
         const val SETTLE_MILLIS = 20_000L
     }
 }

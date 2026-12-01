@@ -184,6 +184,42 @@ class WeeklyProgressViewModelTest {
         assertThat(progress.status).isEqualTo(WeekStatus.UPCOMING)
     }
 
+    // What the week's sessions took: the sum of the minutes each workout's
+    // card shows, from the ones that were timed to an end.
+    @Test
+    fun aWeeksTrainedTimeIsWhatItsTimedSessionsTook() {
+        val nine = weekStart + TimeUnit.HOURS.toMillis(9)
+        val week = plan(statuses = arrayOf(WorkoutStatus.COMPLETED, WorkoutStatus.COMPLETED, WorkoutStatus.NOT_STARTED))
+        val timed = week.copy(
+            workoutDays = listOf(
+                week.workoutDays[0].copy(startedAt = nine, completedAt = nine + TimeUnit.MINUTES.toMillis(41)),
+                week.workoutDays[1].copy(
+                    startedAt = nine,
+                    completedAt = nine + TimeUnit.MINUTES.toMillis(52) + 1_000
+                ),
+                week.workoutDays[2]
+            )
+        )
+
+        val progress = WeeklyProgressViewModel.weekProgressOf(timed, nowMillis = duringTheWeek())
+
+        assertThat(progress.trainedMinutes).isEqualTo(41 + 53)
+    }
+
+    // Weeks trained before sessions were timed have no figure, not a nought.
+    @Test
+    fun aWeekWithNoTimedSessionHasNoTrainedTime() {
+        val untimed = plan(statuses = arrayOf(WorkoutStatus.COMPLETED, WorkoutStatus.NOT_STARTED))
+        val underWay = untimed.copy(
+            workoutDays = untimed.workoutDays.map { it.copy(startedAt = weekStart, completedAt = null) }
+        )
+
+        assertThat(WeeklyProgressViewModel.weekProgressOf(untimed, nowMillis = duringTheWeek()).trainedMinutes)
+            .isNull()
+        assertThat(WeeklyProgressViewModel.weekProgressOf(underWay, nowMillis = duringTheWeek()).trainedMinutes)
+            .isNull()
+    }
+
     @Test
     fun theWeeksDatesComeFromItsOwnStart() {
         val progress = WeeklyProgressViewModel.weekProgressOf(

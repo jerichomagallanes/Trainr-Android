@@ -145,6 +145,13 @@ fun ExerciseCard(
             // The muscles belong to the movement's name, not to the coaching
             // note under it, so the pair sits closer than the card's rhythm.
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+                exercise.supersetLetter?.let { letter ->
+                    SupersetTag(
+                        letter = letter,
+                        modifier = Modifier.padding(bottom = Spacing.extraSmall)
+                    )
+                }
+
                 if (exercise.primaryMuscle.isNotBlank()) {
                     Text(
                         text = buildAnnotatedString {

@@ -47,4 +47,30 @@ class SessionEstimateTest {
         assertThat(SessionEstimate.minutes(partlyOmitted, user, TimeScope.WHOLE_SESSION, testCatalog))
             .isLessThan(SessionEstimate.minutes(whole, user, TimeScope.WHOLE_SESSION, testCatalog))
     }
+
+    // Two movements done back to back share one rest a round, so the pair
+    // takes less time than the same two done one after the other.
+    @Test
+    fun aSupersetIsCountedWithOneRestARound() {
+        val bench = planned("barbell_bench_press", sets = 3, id = 1, rest = 120)
+        val row = planned("barbell_bent_over_row", sets = 3, id = 2, rest = 120)
+        val apart = testDay(bench, row)
+        val together = testDay(bench.copy(supersetGroup = 1), row.copy(supersetGroup = 1))
+
+        val saved = SessionEstimate.minutes(apart, user, TimeScope.WHOLE_SESSION, testCatalog) -
+            SessionEstimate.minutes(together, user, TimeScope.WHOLE_SESSION, testCatalog)
+
+        assertThat(saved).isEqualTo(4)
+        assertThat(SessionEstimate.restsBetweenSets(together, together.exercises[0])).isFalse()
+        assertThat(SessionEstimate.restsBetweenSets(together, together.exercises[1])).isTrue()
+    }
+
+    @Test
+    fun aRestTheClientTurnedOffIsNotReplacedByTheDefault() {
+        val bench = planned("barbell_bench_press", sets = 3, id = 1, rest = 0)
+
+        assertThat(SessionEstimate.restSeconds(bench, user, testCatalog)).isEqualTo(0)
+        assertThat(SessionEstimate.restSeconds(bench.copy(restTime = null), user, testCatalog))
+            .isGreaterThan(0)
+    }
 }

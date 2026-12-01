@@ -4,12 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jericx.trainr.domain.catalog.ExerciseCatalog
+import com.jericx.trainr.domain.editing.described
+import com.jericx.trainr.domain.editing.unlogged
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
 import com.jericx.trainr.domain.model.WorkoutDay
 import com.jericx.trainr.domain.model.WorkoutStatus
 import com.jericx.trainr.domain.repository.AdjustmentRepository
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.AdjustmentReason
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.PreferenceKind
@@ -17,6 +20,7 @@ import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.domain.unstuck.TrainingPreference
 import com.jericx.trainr.presentation.Screen
 import com.jericx.trainr.presentation.unstuck.TodayAdjustmentKind
+import com.jericx.trainr.presentation.workout.model.SessionClockUi
 import com.jericx.trainr.presentation.workout.model.derivedEquipment
 import com.jericx.trainr.presentation.workout.model.derivedExerciseCount
 import com.jericx.trainr.presentation.workout.model.remainingMinutes
@@ -56,7 +60,20 @@ data class WeeklyPlanDay(
         get() = isPast && day.status != WorkoutStatus.COMPLETED
 
     val isFrozen: Boolean get() = isPast || day.status == WorkoutStatus.COMPLETED
+
+    // How long the session took, once it is finished and was timed: what the
+    // card shows in place of the length the plan gave it.
+    val tookMinutes: Int?
+        get() = SessionClockUi.of(day.startedAt, day.completedAt)?.tookMinutes
+
+    // Logged work is never touched, so a workout that holds any cannot be
+    // taken away; a finished or past one is a record and cannot be reshaped.
+    val canBeDeleted: Boolean get() = !isFrozen && !day.hasPerformedWork
 }
+
+// A day of the week with no workout on it yet and still to come: where one
+// can be added or copied to.
+data class FreeDay(val dayNumber: Int, val dateMillis: Long)
 
 data class WeeklyPlanUiState(
     val plan: WeeklyWorkoutPlan = SampleWorkoutData.weekOne,
@@ -74,8 +91,14 @@ data class WeeklyPlanUiState(
     val canAddWeek: Boolean = false,
     val todayAdjustment: TodayAdjustmentKind? = null,
     val todayPreference: TrainingPreference? = null,
-    val hasMemory: Boolean = false
+    val hasMemory: Boolean = false,
+    // Empty for any week but the one being trained: an older week is a record.
+    val freeDays: List<FreeDay> = emptyList()
 ) {
+    // What "Build my own week" would take away: every workout nothing was
+    // logged in. Whatever was trained stays, whenever it was.
+    val untrainedDays: List<WeeklyPlanDay> get() = days.filterNot { it.day.hasPerformedWork }
+
     // Never a completed day, so nothing finished can be offered as the next
     // session; null once the week is done, which leads to the next week. A day
     // that has passed is offered only while the week is still running: once its
@@ -88,14 +111,27 @@ data class WeeklyPlanUiState(
         }
 
     val nextWorkoutIsToday: Boolean get() = nextWorkout?.isToday == true
+
+    // The session under way, if there is one: begun and not finished, in a
+    // week that can still be trained. The newest, should two be open at once.
+    // Whether it has stood too long to count is the clock's to say, since
+    // that changes as the screen is looked at.
+    val liveSession: WeeklyPlanDay?
+        get() = days.takeUnless { weekHasEnded }
+            ?.filter { it.day.startedAt != null && it.day.completedAt == null }
+            ?.maxByOrNull { it.day.startedAt ?: 0L }
 }
+
+val WeeklyPlanDay.sessionClock: SessionClockUi?
+    get() = SessionClockUi.of(day.startedAt, day.completedAt)
 
 @HiltViewModel
 class WeeklyPlanViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val userRepository: UserRepository,
     private val adjustmentRepository: AdjustmentRepository,
-    private val catalog: ExerciseCatalog
+    private val catalog: ExerciseCatalog,
+    private val wallClock: WallClock
 ) : ViewModel() {
 
     // Absent on home, which shows the newest week; set when opened from Weekly Progress.
@@ -212,6 +248,44 @@ class WeeklyPlanViewModel @Inject constructor(
         }
     }
 
+    fun deleteDay(dayId: Long) {
+        val state = _uiState.value
+        val target = state.days.firstOrNull { it.day.id == dayId } ?: return
+        if (!state.isCurrentWeek || !target.canBeDeleted) return
+        viewModelScope.launch {
+            userRepository.deleteWorkoutDays(listOf(dayId), state.plan.id, wallClock.nowMillis())
+            refresh()
+        }
+    }
+
+    // The same workout on another day, with nothing of how the first one went.
+    fun duplicateDay(dayId: Long, toDayNumber: Int) {
+        val state = _uiState.value
+        val profile = user ?: return
+        val source = state.plan.workoutDays.firstOrNull { it.id == dayId } ?: return
+        if (state.freeDays.none { it.dayNumber == toDayNumber }) return
+        viewModelScope.launch {
+            userRepository.saveEditedDay(
+                source.unlogged().copy(dayNumber = toDayNumber).described(profile, catalog),
+                state.plan.id,
+                wallClock.nowMillis()
+            )
+            refresh()
+        }
+    }
+
+    // Leaves the week holding only what was trained, for the client to fill.
+    fun buildMyOwnWeek() {
+        val state = _uiState.value
+        if (!state.isCurrentWeek) return
+        val untrained = state.untrainedDays.map { it.day.id }
+        if (untrained.isEmpty()) return
+        viewModelScope.launch {
+            userRepository.deleteWorkoutDays(untrained, state.plan.id, wallClock.nowMillis())
+            refresh()
+        }
+    }
+
     companion object {
         private const val LAST_ISO_DAY = 7
 
@@ -243,6 +317,7 @@ class WeeklyPlanViewModel @Inject constructor(
             val readyForTheNext = plan.isReadyForTheNextWeek(nowMillis, zone)
 
             val today = WorkoutWeek.startOfDay(nowMillis, zone)
+            val taken = plan.workoutDays.map { it.dayNumber }.toSet()
 
             return WeeklyPlanUiState(
                 plan = plan,
@@ -272,7 +347,15 @@ class WeeklyPlanViewModel @Inject constructor(
                 hasPlan = true,
                 isCurrentWeek = isCurrentWeek,
                 canStartNextWeek = readyForTheNext,
-                canAddWeek = canAddWeek ?: readyForTheNext
+                canAddWeek = canAddWeek ?: readyForTheNext,
+                freeDays = if (!isCurrentWeek) {
+                    emptyList()
+                } else {
+                    (1..LAST_ISO_DAY)
+                        .filterNot { it in taken }
+                        .map { FreeDay(it, WorkoutWeek.dateOfDay(start, it)) }
+                        .filter { it.dateMillis >= today }
+                }
             )
         }
     }

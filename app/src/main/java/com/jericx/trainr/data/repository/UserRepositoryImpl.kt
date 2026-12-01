@@ -6,6 +6,9 @@ import com.jericx.trainr.data.local.UserDao
 import com.jericx.trainr.data.local.UserMapper
 import com.jericx.trainr.data.local.WeeklyWorkoutPlanEntity
 import com.jericx.trainr.domain.model.DayOutline
+import com.jericx.trainr.domain.model.ExerciseMeasure
+import com.jericx.trainr.domain.model.ExerciseSession
+import com.jericx.trainr.domain.model.PerformedSet
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WeekOutline
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
@@ -148,6 +151,61 @@ class UserRepositoryImpl(
         userDao.updateWorkoutDay(mapper.mapToEntity(day, weeklyPlanId))
     }
 
+    override suspend fun setSessionStart(dayId: Long, startedAtMillis: Long?) {
+        userDao.setWorkoutDayStartedAt(dayId, startedAtMillis)
+    }
+
+    override suspend fun saveEditedDay(
+        day: WorkoutDay,
+        weeklyPlanId: Long,
+        editedAtMillis: Long
+    ): Long = database.withTransaction {
+        val entity = mapper.mapToEntity(day, weeklyPlanId)
+        val dayId = if (day.id == 0L) {
+            userDao.insertWorkoutDay(entity)
+        } else {
+            userDao.updateWorkoutDay(entity)
+            day.id
+        }
+        val kept = day.exercises.map { it.id }.filter { it != 0L }.toSet()
+        userDao.getExercisesForWorkoutDay(dayId)
+            .filterNot { it.id in kept }
+            .forEach { userDao.deleteWorkoutExercise(it.id) }
+        day.exercises.forEachIndexed { index, exercise ->
+            val ordered = exercise.copy(sortOrder = index)
+            if (ordered.id == 0L) {
+                saveWorkoutExercise(ordered, dayId)
+            } else {
+                userDao.updateWorkoutExercise(mapper.mapToEntity(ordered, dayId))
+                saveEditedSets(ordered)
+            }
+        }
+        userDao.markPlanCustom(weeklyPlanId, editedAtMillis)
+        dayId
+    }
+
+    // Updated rather than replaced: a set row is what an adjustment's record
+    // and a logged number both hang on.
+    private suspend fun saveEditedSets(exercise: WorkoutExercise) {
+        val kept = exercise.sets.map { it.id }.filter { it != 0L }.toSet()
+        userDao.getSetsForExercise(exercise.id)
+            .filterNot { it.id in kept }
+            .forEach { userDao.deleteExerciseSet(it.id) }
+        exercise.sets.forEach { set ->
+            val row = mapper.mapToEntity(set, exercise.id)
+            if (set.id == 0L) userDao.insertExerciseSet(row) else userDao.updateExerciseSet(row)
+        }
+    }
+
+    override suspend fun deleteWorkoutDays(
+        dayIds: List<Long>,
+        weeklyPlanId: Long,
+        editedAtMillis: Long
+    ) = database.withTransaction {
+        userDao.deleteWorkoutDays(dayIds)
+        userDao.markPlanCustom(weeklyPlanId, editedAtMillis)
+    }
+
     override suspend fun saveWorkoutExercise(exercise: WorkoutExercise, workoutDayId: Long): Long {
         val exerciseId = userDao.insertWorkoutExercise(mapper.mapToEntity(exercise, workoutDayId))
         saveSetsFor(exercise, exerciseId)
@@ -194,6 +252,38 @@ class UserRepositoryImpl(
         return userDao.getPreviousExerciseSets(userId, exerciseKey, excludeDayId, beforeMillis)
             .map { mapper.mapToDomain(it) }
     }
+
+    // Rows arrive newest session first with a movement's sets together, so a
+    // session is every row until the day changes.
+    override suspend fun getExerciseSessions(
+        userId: Long,
+        exerciseKey: String
+    ): List<ExerciseSession> {
+        val sessions = mutableListOf<ExerciseSession>()
+        userDao.getPerformedSets(userId, exerciseKey).forEach { row ->
+            val set = PerformedSet(row.setNumber, row.reps, row.weightKg, row.seconds)
+            val last = sessions.lastOrNull()
+            if (last != null && last.dayId == row.dayId) {
+                sessions[sessions.lastIndex] = last.copy(sets = last.sets + set)
+            } else {
+                sessions += ExerciseSession(
+                    dayId = row.dayId,
+                    title = row.dayTitle,
+                    weekNumber = row.weekNumber,
+                    dayNumber = row.dayNumber,
+                    weekStartMillis = row.weekStartMillis,
+                    weekCreatedAt = row.weekCreatedAt,
+                    measure = runCatching { ExerciseMeasure.valueOf(row.measure) }
+                        .getOrDefault(ExerciseMeasure.REPS),
+                    sets = listOf(set)
+                )
+            }
+        }
+        return sessions
+    }
+
+    override suspend fun getRecentExerciseKeys(userId: Long, limit: Int): List<String> =
+        userDao.getRecentExerciseKeys(userId, limit)
 
     private suspend fun saveSetsFor(exercise: WorkoutExercise, exerciseId: Long) {
         if (exercise.sets.isEmpty()) return

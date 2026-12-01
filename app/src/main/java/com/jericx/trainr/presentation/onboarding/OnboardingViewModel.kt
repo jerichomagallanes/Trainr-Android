@@ -3,6 +3,8 @@ package com.jericx.trainr.presentation.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jericx.trainr.domain.catalog.ExerciseCatalog
+import com.jericx.trainr.domain.editing.ownWeek
+import com.jericx.trainr.presentation.workout.NextWeekViewModel
 import com.jericx.trainr.domain.model.Equipment
 import com.jericx.trainr.domain.model.ExperienceLevel
 import com.jericx.trainr.domain.model.FitnessGoal
@@ -226,6 +228,35 @@ class OnboardingViewModel @Inject constructor(
                 _onboardingState.value = _onboardingState.value.copy(
                     generationFailure = PlanGenerationResult.Failed
                 )
+            } finally {
+                isWorking = false
+            }
+        }
+    }
+
+    // The profile, and a first week with nothing in it for the client to fill.
+    // No week is written for them, so the one the app owes them is not spent:
+    // it is still there the day they ask for it.
+    fun startWithOwnWeek(onSuccess: () -> Unit) {
+        if (isWorking) return
+        isWorking = true
+        viewModelScope.launch {
+            try {
+                val existing = userRepository.getCurrentUser()
+                val profile = _onboardingState.value.userProfile
+                    .let { if (existing == null) it else it.copy(id = existing.id) }
+                userRepository.saveUserWithFirstWeek(
+                    profile,
+                    ownWeek(
+                        userId = profile.id,
+                        weekNumber = FIRST_WEEK,
+                        startDateMillis = WorkoutWeek.startOfDay(),
+                        title = NextWeekViewModel.OWN_WEEK_TITLE,
+                        nowMillis = System.currentTimeMillis()
+                    )
+                )
+                onSuccess()
+            } catch (e: Exception) {
             } finally {
                 isWorking = false
             }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jericx.trainr.domain.model.Equipment
 import com.jericx.trainr.presentation.common.iconRes
@@ -46,11 +47,16 @@ fun EquipmentChoiceChip(
 // through it, and the sunken surface is the one ground that is lighter than
 // the card in both themes. The artwork carries its own light and dark colours.
 @Composable
-private fun EquipmentDisc(equipment: Equipment) {
+fun EquipmentDisc(
+    equipment: Equipment,
+    modifier: Modifier = Modifier,
+    size: Dp = DiscSize,
+    iconSize: Dp = IconSize
+) {
     val colors = MaterialTheme.trainrColors
     Box(
-        modifier = Modifier
-            .size(DiscSize)
+        modifier = modifier
+            .size(size)
             .background(colors.surfaceSunken, CircleShape)
             .border(1.5.dp, colors.outlineControl, CircleShape),
         contentAlignment = Alignment.Center
@@ -58,7 +64,7 @@ private fun EquipmentDisc(equipment: Equipment) {
         Image(
             painter = painterResource(equipment.iconRes()),
             contentDescription = null,
-            modifier = Modifier.size(IconSize)
+            modifier = Modifier.size(iconSize)
         )
     }
 }

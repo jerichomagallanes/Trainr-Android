@@ -1,5 +1,6 @@
 package com.jericx.trainr.data.generation
 
+import com.jericx.trainr.domain.model.PlanOrigin
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.jericx.trainr.data.catalog.ExerciseCatalogReader
@@ -344,5 +345,21 @@ class WeekPlanGeneratorTest {
         }
 
         assertThat(weeks.toSet()).hasSize(40)
+    }
+
+    // An own week with nothing in it has no shape to keep. Asked for the week
+    // after it, the app writes one, as it would a first.
+    @Test
+    fun theWeekAfterAnEmptyOwnWeekIsWrittenByTheApp() {
+        val lifter = user()
+        val empty = WeeklyWorkoutPlan(
+            id = 1, userId = lifter.id, weekNumber = 1, title = "My week",
+            startDateMillis = 0, workoutDays = emptyList(), origin = PlanOrigin.CUSTOM
+        )
+
+        val next = planFor(lifter, history = listOf(empty))
+
+        assertThat(next.workoutDays).isNotEmpty()
+        assertThat(next.origin).isEqualTo(PlanOrigin.GENERATED)
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,6 +49,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jericx.trainr.R
 import com.jericx.trainr.domain.unstuck.FinishKind
@@ -69,6 +72,9 @@ import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.common.theme.trainrColors
 import com.jericx.trainr.presentation.workout.components.ExerciseCard
 import com.jericx.trainr.presentation.workout.components.ExerciseTimer
+import com.jericx.trainr.presentation.workout.components.AskToNotifyOnFirstCountdown
+import com.jericx.trainr.presentation.workout.components.RestBar
+import com.jericx.trainr.presentation.workout.components.SessionClock
 import com.jericx.trainr.presentation.workout.components.rememberTimerAlert
 import com.jericx.trainr.presentation.workout.components.HowToSection
 import com.jericx.trainr.presentation.workout.components.VideoTutorial
@@ -80,6 +86,7 @@ import com.jericx.trainr.presentation.workout.model.AdjustedBannerUi
 import com.jericx.trainr.presentation.workout.model.ExerciseUi
 import com.jericx.trainr.presentation.workout.model.YouTubeVideo
 import com.jericx.trainr.presentation.workout.model.isOn
+import com.jericx.trainr.presentation.workout.model.measuredSet
 import com.jericx.trainr.presentation.workout.util.WorkoutDateFormatter
 
 @Composable
@@ -109,8 +116,25 @@ fun RoutineDetailRoute(
     }
 
     val timerAlert = rememberTimerAlert()
-    LaunchedEffect(viewModel, timerAlert) {
-        viewModel.timerFinished.collect { timerAlert() }
+    // The bar leaves the bottom of the screen without a word, so the end of a
+    // rest is said as well as felt.
+    val view = LocalView.current
+    val restOver = stringResource(R.string.rest_over)
+    // Only while the app is in front: out of sight, the notification on the
+    // lock screen is what says it, and the phone rings once rather than twice.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, timerAlert, lifecycle) {
+        viewModel.restFinished.collect {
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
+            timerAlert()
+            view.announceForAccessibility(restOver)
+        }
+    }
+    AskToNotifyOnFirstCountdown(isCountingDown = state.rest != null || state.timer?.isRunning == true)
+    LaunchedEffect(viewModel, timerAlert, lifecycle) {
+        viewModel.timerFinished.collect {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) timerAlert()
+        }
     }
 
     LaunchedEffect(finishEarlyRequested) {
@@ -164,6 +188,8 @@ fun RoutineDetailRoute(
         onResumeTimer = viewModel::resumeTimer,
         onResetTimer = viewModel::resetTimer,
         onStopTimer = viewModel::stopTimer,
+        onExtendRest = viewModel::extendRest,
+        onSkipRest = viewModel::skipRest,
         onToggleVideo = viewModel::toggleVideo,
         onToggleHowTo = viewModel::toggleHowTo
     )
@@ -185,6 +211,8 @@ fun RoutineDetailScreen(
     onResumeTimer: () -> Unit = {},
     onResetTimer: () -> Unit = {},
     onStopTimer: () -> Unit = {},
+    onExtendRest: () -> Unit = {},
+    onSkipRest: () -> Unit = {},
     onToggleVideo: (Int) -> Unit = {},
     onToggleHowTo: (Int) -> Unit = {},
     onDayCompleted: (dayNumber: Int, weekNumber: Int) -> Unit = { _, _ -> },
@@ -250,13 +278,21 @@ fun RoutineDetailScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TrainrTopBar(onBackClick = onBackClick)
+        // The bar is told about the clock only when there is one, so the logo
+        // stays where it is on a day nobody has started.
+        val session = state.session
+        if (session == null) {
+            TrainrTopBar(onBackClick = onBackClick)
+        } else {
+            TrainrTopBar(onBackClick = onBackClick, actions = { SessionClock(session) })
+        }
 
         // A blank moment is honest; a sample routine here is one nobody is doing.
         if (!state.isLoaded) return@Column
 
         Column(
             modifier = Modifier
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .dismissesKeyboardOnTap()
                 .padding(horizontal = Spacing.screen, vertical = Spacing.screen)
@@ -393,9 +429,13 @@ fun RoutineDetailScreen(
                             isReadOnly = state.isReadOnly,
                             modifier = Modifier.bringIntoViewRequester(requester)
                         ) {
-                            if (!exercise.isCompleted && !state.isReadOnly) {
+                            // Only where there is a hold to time. A countdown
+                            // already on the card stays until it is dismissed.
+                            val countdown = state.timer?.takeIf { it.position == exercise.position }
+                            val hasAHoldToTime = countdown != null || exercise.measuredSet != null
+                            if (!exercise.isCompleted && !state.isReadOnly && hasAHoldToTime) {
                                 ExerciseTimer(
-                                    timer = state.timer?.takeIf { it.position == exercise.position },
+                                    timer = countdown,
                                     onStart = { onStartTimer(exercise) },
                                     onPause = onPauseTimer,
                                     onResume = onResumeTimer,
@@ -468,6 +508,10 @@ fun RoutineDetailScreen(
                     StartWorkoutOverButton(onClick = { showStartOver = true })
                 }
             }
+        }
+
+        state.rest?.let { rest ->
+            RestBar(rest = rest, onAddTime = onExtendRest, onSkip = onSkipRest)
         }
     }
 

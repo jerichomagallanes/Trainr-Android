@@ -26,7 +26,11 @@ data class CatalogExercise(
     // catalog so a form cue can never be generated. Empty where the movement
     // is an activity with no technique to describe.
     val summary: String = "",
-    val steps: List<String> = emptyList()
+    val steps: List<String> = emptyList(),
+    // Described by the client rather than shipped with the app. Nothing is
+    // known about it beyond what they said, so nothing is guessed for it: no
+    // starting weight, no technique, no video.
+    val isOwn: Boolean = false
 ) {
     // Bodyweight needs nothing, so it is available to everyone.
     fun isAvailableWith(owned: Set<Equipment>): Boolean =
@@ -34,8 +38,16 @@ data class CatalogExercise(
 }
 
 interface ExerciseCatalog {
+    // What ships with the app. A written week and a substitute are drawn from
+    // here and nowhere else.
     val all: List<CatalogExercise>
 
+    // What the client made themselves, offered only where they choose a
+    // movement by hand. The app never puts one in a workout on its own.
+    val own: List<CatalogExercise> get() = emptyList()
+
+    // Answers for both, and for a movement of theirs they have since deleted:
+    // a week that still holds it has to go on knowing what it is.
     operator fun get(key: String): CatalogExercise?
 
     fun availableWith(owned: Set<Equipment>): List<CatalogExercise> =

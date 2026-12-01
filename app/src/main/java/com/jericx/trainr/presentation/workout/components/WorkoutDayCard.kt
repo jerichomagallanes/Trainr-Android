@@ -54,10 +54,26 @@ fun WorkoutDayCard(
     finishedEarly: Boolean = false,
     isAdjusted: Boolean = false,
     minutes: Int = day.duration,
+    // How long the session took, once it is finished and was timed. It is
+    // shown in place of the length the plan gave the day: for a workout that
+    // is over, what it took is the number worth reading.
+    tookMinutes: Int? = null,
     exerciseCount: Int = day.exerciseCount,
-    equipment: List<String> = day.equipment
+    equipment: List<String> = day.equipment,
+    // What can be done to this workout as part of the plan, drawn after the
+    // status. Absent on a card nothing can be done to, so the header never
+    // carries a control that opens onto nothing.
+    menu: (@Composable () -> Unit)? = null
 ) {
-    val started = day.status != WorkoutStatus.NOT_STARTED
+    // A set ticked is a workout begun. The stored status only moves once a
+    // whole exercise is finished, and a card reading "Not started" over a bar
+    // that says a workout is in progress would be two answers to one question.
+    val status = if (day.status == WorkoutStatus.NOT_STARTED && day.hasPerformedWork) {
+        WorkoutStatus.IN_PROGRESS
+    } else {
+        day.status
+    }
+    val started = status != WorkoutStatus.NOT_STARTED
     val colors = MaterialTheme.trainrColors
 
     Column(
@@ -107,8 +123,9 @@ fun WorkoutDayCard(
                 isAdjusted && day.status != WorkoutStatus.COMPLETED ->
                     StatusChip(labelRes = R.string.adjusted, tone = StatusTone.ACTIVE)
 
-                else -> StatusChip(labelRes = day.status.labelRes, tone = day.status.chipTone)
+                else -> StatusChip(labelRes = status.labelRes, tone = status.chipTone)
             }
+            menu?.invoke()
         }
 
         HorizontalDivider(color = colors.outlineControl)
@@ -133,7 +150,14 @@ fun WorkoutDayCard(
                     )
                     Spacer(modifier = Modifier.size(Spacing.extraSmall))
                     Text(
-                        text = pluralStringResource(R.plurals.minutes, minutes, minutes),
+                        text = if (tookMinutes == null) {
+                            pluralStringResource(R.plurals.minutes, minutes, minutes)
+                        } else {
+                            stringResource(
+                                R.string.session_took_format,
+                                pluralStringResource(R.plurals.minutes, tookMinutes, tookMinutes)
+                            )
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         // Pure black here, not onSurface: light must stay #000000.
                         color = colors.onSurfaceStrong

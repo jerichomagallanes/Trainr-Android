@@ -16,6 +16,7 @@ import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.PreferenceKind
 import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.domain.unstuck.TrainingPreference
+import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.presentation.unstuck.TodayAdjustmentKind
 import com.jericx.trainr.presentation.unstuck.feedback.appliedAdjustment
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
@@ -65,7 +66,8 @@ class WeeklyPlanViewModelTest {
         ),
         userRepository,
         adjustmentRepository,
-        SampleWorkoutData.catalog
+        SampleWorkoutData.catalog,
+        WallClock { System.currentTimeMillis() }
     )
 
     private fun storePlans(vararg plans: WeeklyWorkoutPlan) {
@@ -759,5 +761,137 @@ class WeeklyPlanViewModelTest {
 
         assertThat(viewModel.uiState.value.todayAdjustment).isNull()
         assertThat(viewModel.uiState.value.hasMemory).isFalse()
+    }
+
+    // --- shaping the week by hand ---
+
+    private val trainableWeek = SampleWorkoutData.weekOne.copy(
+        id = 9,
+        userId = 1,
+        // Begins today, so every day of it is still to come.
+        startDateMillis = WorkoutWeek.startOfDay(),
+        workoutDays = SampleWorkoutData.weekOne.workoutDays.map {
+            it.copy(
+                status = WorkoutStatus.NOT_STARTED,
+                completedAt = null,
+                exercises = it.exercises.map { exercise ->
+                    exercise.copy(
+                        isCompleted = false,
+                        sets = exercise.sets.map { set ->
+                            set.copy(isCompleted = false, actualReps = null, actualSeconds = null)
+                        }
+                    )
+                }
+            )
+        }
+    )
+
+    private fun shapedHome(plan: WeeklyWorkoutPlan = trainableWeek): WeeklyPlanViewModel {
+        coEvery { userRepository.getCurrentUser() } returns UserProfile(id = 1)
+        storePlans(plan)
+        return viewModel()
+    }
+
+    @Test
+    fun theDaysWithNoWorkoutThatAreStillToComeAreFree() = runTest {
+        val viewModel = shapedHome()
+        advanceUntilIdle()
+
+        val taken = trainableWeek.workoutDays.map { it.dayNumber }
+        assertThat(viewModel.uiState.value.freeDays.map { it.dayNumber })
+            .containsExactlyElementsIn((1..7).filterNot { it in taken }).inOrder()
+    }
+
+    @Test
+    fun anOlderWeekHasNoFreeDaysBecauseItIsARecord() = runTest {
+        coEvery { userRepository.getCurrentUser() } returns UserProfile(id = 1)
+        storePlans(trainableWeek, trainableWeek.copy(id = 10, weekNumber = 2))
+        val viewModel = viewModel(weekNumber = 1)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.isCurrentWeek).isFalse()
+        assertThat(viewModel.uiState.value.freeDays).isEmpty()
+    }
+
+    @Test
+    fun deletingAnUntrainedWorkoutRemovesItAndRereads() = runTest {
+        val viewModel = shapedHome()
+        advanceUntilIdle()
+        val target = trainableWeek.workoutDays.last()
+
+        viewModel.deleteDay(target.id)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { userRepository.deleteWorkoutDays(listOf(target.id), 9, any()) }
+    }
+
+    // Logged work is never touched.
+    @Test
+    fun aWorkoutWithLoggedWorkCannotBeDeleted() = runTest {
+        val logged = trainableWeek.copy(
+            workoutDays = trainableWeek.workoutDays.map { day ->
+                day.copy(
+                    status = WorkoutStatus.IN_PROGRESS,
+                    exercises = day.exercises.map { exercise ->
+                        exercise.copy(sets = exercise.sets.map { it.copy(isCompleted = true) })
+                    }
+                )
+            }
+        )
+        val viewModel = shapedHome(logged)
+        advanceUntilIdle()
+
+        viewModel.deleteDay(logged.workoutDays.first().id)
+        viewModel.buildMyOwnWeek()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { userRepository.deleteWorkoutDays(any(), any(), any()) }
+    }
+
+    @Test
+    fun aCopyLandsOnTheChosenDayWithNothingOfHowTheFirstWent() = runTest {
+        val saved = io.mockk.slot<WorkoutDay>()
+        coEvery { userRepository.saveEditedDay(capture(saved), 9, any()) } returns 99
+        val viewModel = shapedHome()
+        advanceUntilIdle()
+        val source = trainableWeek.workoutDays.first()
+        val free = viewModel.uiState.value.freeDays.first().dayNumber
+
+        viewModel.duplicateDay(source.id, free)
+        advanceUntilIdle()
+
+        with(saved.captured) {
+            assertThat(id).isEqualTo(0)
+            assertThat(dayNumber).isEqualTo(free)
+            assertThat(title).isEqualTo(source.title)
+            assertThat(status).isEqualTo(WorkoutStatus.NOT_STARTED)
+            assertThat(exercises.map { it.exerciseKey }).isEqualTo(source.exercises.map { it.exerciseKey })
+            assertThat(exercises.flatMap { it.sets }.map { it.id }.distinct()).containsExactly(0L)
+        }
+    }
+
+    @Test
+    fun aCopyCannotLandOnADayThatIsTaken() = runTest {
+        val viewModel = shapedHome()
+        advanceUntilIdle()
+        val source = trainableWeek.workoutDays.first()
+
+        viewModel.duplicateDay(source.id, trainableWeek.workoutDays.last().dayNumber)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { userRepository.saveEditedDay(any(), any(), any()) }
+    }
+
+    @Test
+    fun buildingYourOwnWeekClearsEveryWorkoutNothingWasLoggedIn() = runTest {
+        val viewModel = shapedHome()
+        advanceUntilIdle()
+
+        viewModel.buildMyOwnWeek()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            userRepository.deleteWorkoutDays(trainableWeek.workoutDays.map { it.id }, 9, any())
+        }
     }
 }

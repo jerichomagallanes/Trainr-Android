@@ -36,14 +36,16 @@ data class RoutineUi(
     )
 
     // The timer measured one span of time, so it may fill the one set that span
-    // was: never a second set, never a rep or a weight, and it ticks nothing.
-    fun logMeasuredSeconds(position: Int, seconds: Int): RoutineUi = copy(
+    // was: never another set, never a rep or a weight, and it ticks nothing. A
+    // set held or ticked in the meantime keeps what it was given.
+    fun logMeasuredSeconds(position: Int, setNumber: Int, seconds: Int): RoutineUi = copy(
         exercises = exercises.map { exercise ->
-            val measured = exercise.takeIf { it.position == position }?.measuredSet
-                ?: return@map exercise
+            if (exercise.position != position || exercise.measure != ExerciseMeasure.DURATION) {
+                return@map exercise
+            }
             exercise.copy(
                 sets = exercise.sets.map {
-                    if (it.setNumber != measured.setNumber) {
+                    if (it.setNumber != setNumber || !it.isStillToHold) {
                         it
                     } else {
                         it.copy(actualSeconds = seconds, actualOrigin = ActualOrigin.MEASURED)
@@ -125,6 +127,21 @@ data class RoutineUi(
         }
     )
 
+    // The movement to go to straight after a set of a superset: the first
+    // other one in it that has not yet done the set of this round. Null when
+    // the round is finished, or the movement is not in a superset, and then
+    // what follows the set is the rest. Rounds are counted by a set's place
+    // among the planned ones, since an adjustment can leave gaps in the numbers.
+    fun nextInRound(exercise: ExerciseUi, setNumber: Int): ExerciseUi? {
+        val group = exercise.supersetGroup ?: return null
+        val round = exercise.sets.indexOfFirst { it.setNumber == setNumber }
+        if (round < 0) return null
+        return exercises.firstOrNull { other ->
+            other.position != exercise.position && other.supersetGroup == group &&
+                other.sets.getOrNull(round)?.isCompleted == false
+        }
+    }
+
     val hasProgress: Boolean
         get() = exercises.any { exercise ->
             exercise.isCompleted || exercise.sets.any {
@@ -159,14 +176,15 @@ private fun ExerciseUi.notLogged(): ExerciseUi = copy(
     sets = sets.map { it.copy(isCompleted = false) }
 )
 
-// The one set a countdown may fill: a single span of time, neither held nor
-// ticked already.
+// The set a timer times: the next span of time still to be held. One that says
+// how long is counted down; one that does not is counted up until it is
+// stopped. A movement counted in reps has none, and the time between its sets
+// is the rest's to count.
 internal val ExerciseUi.measuredSet: ExerciseSet?
-    get() = if (measure != ExerciseMeasure.DURATION) {
-        null
-    } else {
-        sets.singleOrNull()?.takeIf { it.actualSeconds == null && !it.isCompleted }
-    }
+    get() = if (measure != ExerciseMeasure.DURATION) null else sets.firstOrNull { it.isStillToHold }
+
+private val ExerciseSet.isStillToHold: Boolean
+    get() = actualSeconds == null && !isCompleted && omittedBy == null
 
 private val ExerciseUi.isOmitted: Boolean
     get() = sets.isNotEmpty() && sets.all { it.omittedBy != null }

@@ -23,7 +23,9 @@ object SessionEstimate {
         scope: TimeScope,
         catalog: ExerciseCatalog
     ): Int = SessionMinutes.forDay(
-        day.exercises.mapNotNull { exerciseMinutes(it, user, scope, catalog) }
+        day.exercises.mapNotNull {
+            exerciseMinutes(it, user, scope, catalog, restsBetweenSets(day, it))
+        }
     )
 
     // Null when nothing is left to count, so the day's transitions skip it too.
@@ -31,7 +33,8 @@ object SessionEstimate {
         exercise: WorkoutExercise,
         user: UserProfile,
         scope: TimeScope,
-        catalog: ExerciseCatalog
+        catalog: ExerciseCatalog,
+        restsBetweenSets: Boolean = true
     ): Int? {
         val counted = exercise.counted(scope)
         if (counted.isEmpty()) return null
@@ -39,9 +42,23 @@ object SessionEstimate {
         return SessionMinutes.forExercise(
             measure = exercise.measure,
             perSet = counted.map { it.seconds(exercise.measure, user, entry) },
-            restSeconds = exercise.restTime ?: restFor(user, entry),
+            restSeconds = if (restsBetweenSets) restSeconds(exercise, user, catalog) else 0,
             unilateral = entry?.unilateral == true
         )
+    }
+
+    // What the countdown between this movement's sets runs for. Zero is the
+    // client's own answer; a movement stored before rest could be chosen has
+    // none, and gets what the plan would have budgeted.
+    fun restSeconds(exercise: WorkoutExercise, user: UserProfile, catalog: ExerciseCatalog): Int =
+        exercise.restTime ?: restFor(user, catalog[exercise.exerciseKey])
+
+    // In a superset the rest comes once a round, after the last movement, so
+    // the ones before it are counted without any.
+    fun restsBetweenSets(day: WorkoutDay, exercise: WorkoutExercise): Boolean {
+        val group = exercise.supersetGroup ?: return true
+        val round = day.exercises.filter { it.supersetGroup == group && !it.isOmittedToday }
+        return round.size < 2 || round.last() == exercise
     }
 
     private fun WorkoutExercise.counted(scope: TimeScope): List<ExerciseSet> =

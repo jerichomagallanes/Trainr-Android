@@ -19,6 +19,7 @@ import com.jericx.trainr.domain.generation.PlanRequest
 import com.jericx.trainr.domain.model.Equipment
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
+import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.presentation.Screen
 import com.jericx.trainr.presentation.workout.util.WorkoutWeek
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +133,7 @@ class HomeWeekLoadTest {
             weekNumber?.let { mapOf<String, Any?>(Screen.WeekPlan.ARG_WEEK_NUMBER to it) }
                 ?: emptyMap()
         )
-        WeeklyPlanViewModel(handle, users, adjustments, catalog).uiState.first { it.hasLoaded }
+        WeeklyPlanViewModel(handle, users, adjustments, catalog, WallClock { System.currentTimeMillis() }).uiState.first { it.hasLoaded }
     }
 
     private suspend fun loadProgress() = measure {

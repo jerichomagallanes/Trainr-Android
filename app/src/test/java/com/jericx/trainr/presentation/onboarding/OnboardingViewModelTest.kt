@@ -1,5 +1,6 @@
 package com.jericx.trainr.presentation.onboarding
 
+import com.jericx.trainr.domain.model.PlanOrigin
 import com.google.common.truth.Truth.assertThat
 import com.jericx.trainr.domain.model.Injury
 import com.jericx.trainr.domain.model.Equipment
@@ -504,5 +505,24 @@ class OnboardingViewModelTest {
 
         coVerify(exactly = 0) { userRepository.saveUserWithFirstWeek(any(), any()) }
         assertThat(allowance.wasSpent).isFalse()
+    }
+
+    // Skipping the written week keeps the one the app owes them: nothing was
+    // generated, so nothing is spent and the generator is never asked.
+    @Test
+    fun `starting with their own week saves an empty one and spends nothing`() = runTest(testDispatcher) {
+        val saved = slot<WeeklyWorkoutPlan>()
+        coEvery { userRepository.saveUserWithFirstWeek(any(), capture(saved)) } returns 42L
+        var arrived = false
+
+        viewModel.startWithOwnWeek(onSuccess = { arrived = true })
+        advanceUntilIdle()
+
+        assertThat(arrived).isTrue()
+        assertThat(saved.captured.origin).isEqualTo(PlanOrigin.CUSTOM)
+        assertThat(saved.captured.workoutDays).isEmpty()
+        assertThat(saved.captured.weekNumber).isEqualTo(1)
+        assertThat(allowance.wasSpent).isFalse()
+        coVerify(exactly = 0) { planGenerator.generate(any()) }
     }
 }
