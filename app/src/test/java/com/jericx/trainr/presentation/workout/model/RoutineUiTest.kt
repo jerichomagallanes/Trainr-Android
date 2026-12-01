@@ -108,7 +108,7 @@ class RoutineUiTest {
 
     @Test
     fun theTimeMeasuredFillsTheOneSetItMeasuredAndTicksNothing() {
-        val logged = timedRoutine(sets = 1, seconds = 300).logMeasuredSeconds(1, 240)
+        val logged = timedRoutine(sets = 1, seconds = 300).logMeasuredSeconds(1, 1, 240)
 
         val set = logged.exercises.first().sets.single()
         assertThat(set.actualSeconds).isEqualTo(240)
@@ -120,19 +120,55 @@ class RoutineUiTest {
         assertThat(set.actualOrigin).isEqualTo(ActualOrigin.MEASURED)
     }
 
-    // One countdown ran, so it is evidence for one set and not for several.
+    // One countdown ran, so it is evidence for the one set it timed and for
+    // none of the others.
     @Test
-    fun aTimedExerciseOfSeveralSetsIsLeftAlone() {
-        val routine = timedRoutine(sets = 3)
+    fun onAnExerciseOfSeveralSetsOnlyTheSetThatWasTimedIsFilled() {
+        val logged = timedRoutine(sets = 3).logMeasuredSeconds(1, 2, 60)
 
-        assertThat(routine.logMeasuredSeconds(1, 240)).isEqualTo(routine)
+        assertThat(logged.exercises.first().sets.map { it.actualSeconds })
+            .containsExactly(null, 60, null).inOrder()
+    }
+
+    // What the countdown times is the next hold still to do: not one already
+    // held or ticked, and nothing at all once every set is done.
+    @Test
+    fun theSetACountdownTimesIsTheNextOneStillToHold() {
+        val fresh = timedRoutine(sets = 3)
+        assertThat(fresh.exercises.first().measuredSet?.setNumber).isEqualTo(1)
+
+        val firstHeld = fresh.logMeasuredSeconds(1, 1, 60)
+        assertThat(firstHeld.exercises.first().measuredSet?.setNumber).isEqualTo(2)
+
+        val allDone = fresh.tickEverySetOf(1)
+        assertThat(allDone.exercises.first().measuredSet).isNull()
+    }
+
+    // The pause between sets of a movement counted in reps is the rest's to
+    // count, so there is no hold on it for a second clock to time.
+    @Test
+    fun aMovementCountedInRepsHasNoHoldToTime() {
+        assertThat(timedRoutine(sets = 1).exercises.last().measuredSet).isNull()
+    }
+
+    @Test
+    fun aHoldThatDoesNotSayHowLongHasNothingToCountDownFrom() {
+        val open = timedRoutine(sets = 2).let { routine ->
+            routine.copy(
+                exercises = routine.exercises.map { exercise ->
+                    exercise.copy(sets = exercise.sets.map { it.copy(targetSeconds = null) })
+                }
+            )
+        }
+
+        assertThat(open.exercises.first().measuredSet).isNull()
     }
 
     @Test
     fun aSetAlreadyTimedIsNotOverwritten() {
-        val logged = timedRoutine(sets = 1).logMeasuredSeconds(1, 240)
+        val logged = timedRoutine(sets = 1).logMeasuredSeconds(1, 1, 240)
 
-        assertThat(logged.logMeasuredSeconds(1, 90)).isEqualTo(logged)
+        assertThat(logged.logMeasuredSeconds(1, 1, 90)).isEqualTo(logged)
     }
 
     // Ticking is the person saying the set is done; a countdown ending after
@@ -143,15 +179,15 @@ class RoutineUiTest {
             routine.updateSet(1, routine.exercises.first().sets.single().copy(isCompleted = true))
         }
 
-        assertThat(ticked.logMeasuredSeconds(1, 240)).isEqualTo(ticked)
+        assertThat(ticked.logMeasuredSeconds(1, 1, 240)).isEqualTo(ticked)
     }
 
     @Test
     fun anExerciseCountedInRepsIsNeverFilledByTheTimer() {
         val routine = routineWithSets()
 
-        assertThat(routine.logMeasuredSeconds(1, 240)).isEqualTo(routine)
-        assertThat(routine.logMeasuredSeconds(2, 240)).isEqualTo(routine)
+        assertThat(routine.logMeasuredSeconds(1, 1, 240)).isEqualTo(routine)
+        assertThat(routine.logMeasuredSeconds(2, 1, 240)).isEqualTo(routine)
     }
 
     private fun RoutineUi.tickEverySetOf(position: Int): RoutineUi =

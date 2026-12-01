@@ -108,6 +108,7 @@ abstract class TrainrDatabase : RoomDatabase() {
                 )
                 db.execSQL("ALTER TABLE `workout_exercises` ADD COLUMN `pinnedReps` INTEGER")
                 db.execSQL("ALTER TABLE `workout_exercises` ADD COLUMN `supersetGroup` INTEGER")
+                db.execSQL("ALTER TABLE `workout_days` ADD COLUMN `startedAt` INTEGER")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `custom_exercises` (" +
                         "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +

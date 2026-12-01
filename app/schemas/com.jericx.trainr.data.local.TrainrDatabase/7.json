@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "6a6e5cc1cdafe234f8a1e7c5b8c25732",
+    "identityHash": "9fe01d9633945aea56dcb554b7c83eab",
     "entities": [
       {
         "tableName": "users",
@@ -201,7 +201,7 @@
       },
       {
         "tableName": "workout_days",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `weeklyPlanId` INTEGER NOT NULL, `dayNumber` INTEGER NOT NULL, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `duration` INTEGER NOT NULL, `exerciseCount` INTEGER NOT NULL, `equipment` TEXT NOT NULL, `completedAt` INTEGER, FOREIGN KEY(`weeklyPlanId`) REFERENCES `weekly_workout_plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `weeklyPlanId` INTEGER NOT NULL, `dayNumber` INTEGER NOT NULL, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `duration` INTEGER NOT NULL, `exerciseCount` INTEGER NOT NULL, `equipment` TEXT NOT NULL, `completedAt` INTEGER, `startedAt` INTEGER, FOREIGN KEY(`weeklyPlanId`) REFERENCES `weekly_workout_plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -254,6 +254,11 @@
           {
             "fieldPath": "completedAt",
             "columnName": "completedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
             "affinity": "INTEGER"
           }
         ],
@@ -1001,7 +1006,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6a6e5cc1cdafe234f8a1e7c5b8c25732')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9fe01d9633945aea56dcb554b7c83eab')"
     ]
   }
 }

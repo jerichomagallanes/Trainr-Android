@@ -252,6 +252,7 @@ class NextWeekViewModel @Inject constructor(
                         id = 0,
                         status = WorkoutStatus.NOT_STARTED,
                         completedAt = null,
+                        startedAt = null,
                         exercises = day.exercises
                             .filter { it.addedBy == null }
                             .mapIndexed { index, exercise ->

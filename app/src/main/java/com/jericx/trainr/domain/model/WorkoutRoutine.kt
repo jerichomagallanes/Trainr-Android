@@ -45,7 +45,11 @@ data class WorkoutDay(
     val exerciseCount: Int,
     val equipment: List<String>,
     val exercises: List<WorkoutExercise> = emptyList(),
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    // When the first thing was done on the day, on the wall clock: with
+    // completedAt, how long the session took. Null until something is done,
+    // and again once everything done has been taken back.
+    val startedAt: Long? = null
 ) {
     // A ticked set is work performed, whether or not its exercise was finished.
     val hasPerformedWork: Boolean

@@ -38,6 +38,10 @@ interface UserRepository {
     suspend fun getWorkoutDay(dayId: Long): WorkoutDay?
     suspend fun updateWorkoutDay(day: WorkoutDay, weeklyPlanId: Long)
 
+    // Only the moment the session began, so a write of the whole day made a
+    // moment earlier or later cannot be undone by this one.
+    suspend fun setSessionStart(dayId: Long, startedAtMillis: Long?)
+
     // The day as the client left the editor, written over the day as stored.
     // One operation, because an edit half written is a workout whose movements
     // have lost their sets. Rows the edit kept are updated in place, so a set

@@ -36,14 +36,16 @@ data class RoutineUi(
     )
 
     // The timer measured one span of time, so it may fill the one set that span
-    // was: never a second set, never a rep or a weight, and it ticks nothing.
-    fun logMeasuredSeconds(position: Int, seconds: Int): RoutineUi = copy(
+    // was: never another set, never a rep or a weight, and it ticks nothing. A
+    // set held or ticked in the meantime keeps what it was given.
+    fun logMeasuredSeconds(position: Int, setNumber: Int, seconds: Int): RoutineUi = copy(
         exercises = exercises.map { exercise ->
-            val measured = exercise.takeIf { it.position == position }?.measuredSet
-                ?: return@map exercise
+            if (exercise.position != position || exercise.measure != ExerciseMeasure.DURATION) {
+                return@map exercise
+            }
             exercise.copy(
                 sets = exercise.sets.map {
-                    if (it.setNumber != measured.setNumber) {
+                    if (it.setNumber != setNumber || !it.isStillToHold) {
                         it
                     } else {
                         it.copy(actualSeconds = seconds, actualOrigin = ActualOrigin.MEASURED)
@@ -174,14 +176,18 @@ private fun ExerciseUi.notLogged(): ExerciseUi = copy(
     sets = sets.map { it.copy(isCompleted = false) }
 )
 
-// The one set a countdown may fill: a single span of time, neither held nor
-// ticked already.
+// The set a countdown times: the next span of time still to be held, when it
+// says how long. A movement counted in reps has none, and the time between its
+// sets is the rest's to count.
 internal val ExerciseUi.measuredSet: ExerciseSet?
     get() = if (measure != ExerciseMeasure.DURATION) {
         null
     } else {
-        sets.singleOrNull()?.takeIf { it.actualSeconds == null && !it.isCompleted }
+        sets.firstOrNull { it.isStillToHold }?.takeIf { (it.targetSeconds ?: 0) > 0 }
     }
+
+private val ExerciseSet.isStillToHold: Boolean
+    get() = actualSeconds == null && !isCompleted && omittedBy == null
 
 private val ExerciseUi.isOmitted: Boolean
     get() = sets.isNotEmpty() && sets.all { it.omittedBy != null }

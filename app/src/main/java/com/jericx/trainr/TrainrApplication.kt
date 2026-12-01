@@ -1,6 +1,10 @@
 package com.jericx.trainr
 
 import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.jericx.trainr.data.alerts.RestNotification
 import com.jericx.trainr.data.catalog.OwnExerciseShelf
 import com.jericx.trainr.data.purchases.Entitlements
 import dagger.hilt.android.HiltAndroidApp
@@ -27,5 +31,10 @@ class TrainrApplication : Application() {
 
         // Read off the main thread before any screen asks what a movement is.
         CoroutineScope(Dispatchers.IO).launch { runCatching { ownExercises.warm() } }
+
+        // Whatever the lock screen said has been seen once the app is in front.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = RestNotification.dismiss(this@TrainrApplication)
+        })
     }
 }

@@ -60,6 +60,7 @@ class OneWeekRepository(var plan: WeeklyWorkoutPlan) : UserRepository {
     override suspend fun getWorkoutDay(dayId: Long): WorkoutDay? =
         plan.workoutDays.firstOrNull { it.id == dayId }
     override suspend fun updateWorkoutDay(day: WorkoutDay, weeklyPlanId: Long) = Unit
+    override suspend fun setSessionStart(dayId: Long, startedAtMillis: Long?) = Unit
     override suspend fun saveEditedDay(
         day: WorkoutDay,
         weeklyPlanId: Long,

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -30,8 +31,10 @@ import com.jericx.trainr.R
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.domain.catalog.MuscleRegion
+import com.jericx.trainr.domain.model.ExerciseMeasure
 import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.workout.model.AdjustedBannerUi
+import com.jericx.trainr.presentation.workout.model.SessionClockUi
 import com.jericx.trainr.presentation.workout.util.WorkoutDateFormatter
 import java.util.Locale
 import org.junit.Rule
@@ -143,15 +146,45 @@ class RoutineDetailScreenTest {
         assertThat(toggled).isEqualTo(2)
     }
 
+    // A countdown times a hold. A movement counted in reps has its rest
+    // counted for it, so it offers no second clock.
     @Test
-    fun onlyTheUnfinishedExercisesOfferATimer() {
+    fun onlyAnUnfinishedMovementMeasuredInTimeOffersATimer() {
         setScreen()
 
         val starts = composeTestRule
             .onAllNodesWithText(string(R.string.start_timer))
             .fetchSemanticsNodes()
 
-        assertThat(starts).hasSize(state.routine.exercises.count { !it.isCompleted })
+        val holds = state.routine.exercises.count {
+            !it.isCompleted && it.measure == ExerciseMeasure.DURATION
+        }
+        assertThat(holds).isGreaterThan(0)
+        assertThat(state.routine.exercises.count { !it.isCompleted }).isGreaterThan(holds)
+        assertThat(starts).hasSize(holds)
+    }
+
+    @Test
+    fun aSessionUnderWayShowsItsClockInTheBar() {
+        val started = System.currentTimeMillis() - 754_000
+        composeTestRule.setContent {
+            TrainrTheme {
+                RoutineDetailScreen(state = state.copy(session = SessionClockUi(startedAtMillis = started)))
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription(
+            string(R.string.session_time_description, "12:3"), substring = true
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDayNobodyHasStartedShowsNoClock() {
+        setScreen()
+
+        composeTestRule.onNodeWithContentDescription(
+            string(R.string.session_time_description, ""), substring = true
+        ).assertDoesNotExist()
     }
 
     // A movement with a tutorial but no written steps offers the video alone:

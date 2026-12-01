@@ -84,7 +84,8 @@ class UserMapper {
             duration = day.duration,
             exerciseCount = day.exerciseCount,
             equipment = day.equipment,
-            completedAt = day.completedAt
+            completedAt = day.completedAt,
+            startedAt = day.startedAt
         )
     }
 
@@ -98,7 +99,8 @@ class UserMapper {
             exerciseCount = entity.exerciseCount,
             equipment = entity.equipment,
             exercises = exercises,
-            completedAt = entity.completedAt
+            completedAt = entity.completedAt,
+            startedAt = entity.startedAt
         )
     }
 

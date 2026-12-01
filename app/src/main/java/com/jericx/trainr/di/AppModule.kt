@@ -36,7 +36,9 @@ import com.jericx.trainr.domain.purchases.FreeGenerationAllowance
 import com.jericx.trainr.domain.purchases.ProGate
 import com.jericx.trainr.domain.repository.UserRepository
 import com.jericx.trainr.domain.repository.AdjustmentRepository
+import com.jericx.trainr.data.alerts.RestAlarmScheduler
 import com.jericx.trainr.domain.time.ElapsedClock
+import com.jericx.trainr.domain.time.RestAlarm
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.intent.IntentInterpreter
 import com.jericx.trainr.domain.unstuck.intent.LocalModelInstaller
@@ -78,6 +80,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideWallClock(): WallClock = WallClock(System::currentTimeMillis)
+
+    @Provides
+    @Singleton
+    fun provideRestAlarm(@ApplicationContext context: Context): RestAlarm = RestAlarmScheduler(context)
 
     @Provides
     @Singleton

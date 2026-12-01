@@ -78,7 +78,8 @@ data class WorkoutDayEntity(
     val duration: Int,
     val exerciseCount: Int,
     val equipment: List<String>,
-    val completedAt: Long?
+    val completedAt: Long?,
+    val startedAt: Long? = null
 )
 
 @Entity(

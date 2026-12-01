@@ -64,6 +64,9 @@ interface UserDao {
     @Update
     suspend fun updateWorkoutDay(day: WorkoutDayEntity)
 
+    @Query("UPDATE workout_days SET startedAt = :startedAt WHERE id = :dayId")
+    suspend fun setWorkoutDayStartedAt(dayId: Long, startedAt: Long?)
+
     @Query("DELETE FROM workout_days WHERE id IN (:dayIds)")
     suspend fun deleteWorkoutDays(dayIds: List<Long>)
 

@@ -369,6 +369,12 @@ class TrainrMigrationsTest {
                 assertThat(cursor.isNull(2)).isTrue()
                 assertThat(cursor.getInt(3)).isEqualTo(90)
             }
+        // No day stored before this had a session clock, so none has a start.
+        database.query("SELECT startedAt, title FROM workout_days").use { cursor ->
+            assertThat(cursor.moveToNext()).isTrue()
+            assertThat(cursor.isNull(0)).isTrue()
+            assertThat(cursor.getString(1)).isEqualTo("Full body")
+        }
         // The client's own movements have somewhere to go, and none yet.
         database.query("SELECT COUNT(*) FROM custom_exercises").use { cursor ->
             assertThat(cursor.moveToNext()).isTrue()

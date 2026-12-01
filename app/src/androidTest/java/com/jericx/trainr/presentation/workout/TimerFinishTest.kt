@@ -87,23 +87,17 @@ class TimerFinishTest {
         assertThat(storedExercise(dayId).isCompleted).isFalse()
     }
 
-    // Running out is nobody doing the work: the numbers it used to write became
-    // next week's anchor.
+    // The pause between its sets is counted by the rest, so a movement counted
+    // in reps offers no countdown of its own to start.
     @Test
-    fun aCountdownRunningOutOnAnExerciseCountedInRepsLogsNothing() {
+    fun anExerciseCountedInRepsOffersNoCountdown() {
         val dayId = seedToday(curls())
-        startTodaysWorkout()
+        startTodaysWorkout(showing = "Bicep Curls")
 
-        startTimer()
-        waitForTheEnd(BLOCK_SECONDS)
-        composeTestRule.waitForIdle()
-
+        composeTestRule.onNodeWithText(string(R.string.start_timer)).assertDoesNotExist()
         val set = storedSet(dayId)
-        assertThat(set.actualReps).isNull()
-        assertThat(set.actualWeightKg).isNull()
         assertThat(set.actualSeconds).isNull()
         assertThat(set.isCompleted).isFalse()
-        assertThat(storedExercise(dayId).isCompleted).isFalse()
     }
 
     private fun plank() = WorkoutExercise(
@@ -175,7 +169,7 @@ class TimerFinishTest {
         checkNotNull(users.getWeeklyWorkoutPlan(userId, 1)).workoutDays.single().id
     }
 
-    private fun startTodaysWorkout() {
+    private fun startTodaysWorkout(showing: String = string(R.string.start_timer)) {
         composeTestRule.setContent {
             AppContent(
                 versionName = "1.0",
@@ -188,7 +182,7 @@ class TimerFinishTest {
         }
         waitFor(string(R.string.start_todays_workout))
         composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).performClick()
-        waitFor(string(R.string.start_timer))
+        waitFor(showing)
     }
 
     private fun waitFor(text: String) {
@@ -225,7 +219,6 @@ class TimerFinishTest {
     private companion object {
         const val TODAY_TITLE = "Core"
         const val HOLD_SECONDS = 5
-        const val BLOCK_SECONDS = 60
         const val SETTLE_MILLIS = 20_000L
     }
 }

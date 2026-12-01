@@ -17,6 +17,7 @@ import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.repository.AdjustmentRepository
 import com.jericx.trainr.domain.repository.UserRepository
 import com.jericx.trainr.domain.time.ElapsedClock
+import com.jericx.trainr.domain.time.RestAlarm
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.ActualOrigin
 import com.jericx.trainr.domain.unstuck.AdjustmentProposal
@@ -32,6 +33,7 @@ import com.jericx.trainr.domain.unstuck.UndoResult
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.presentation.workout.model.ExerciseUi
+import com.jericx.trainr.presentation.workout.model.measuredSet
 import com.jericx.trainr.presentation.workout.model.isOn
 import com.jericx.trainr.presentation.workout.model.derivedExerciseCount
 import com.jericx.trainr.presentation.workout.model.remainingMinutes
@@ -114,7 +116,8 @@ class RoutineDetailViewModelTest {
         adjustments: AdjustmentRepository = emptyAdjustments(),
         allowance: AdjustmentAllowance = FakeAllowance(),
         clock: ElapsedClock = TestClock(testScheduler),
-        wallClock: WallClock = TestWallClock()
+        wallClock: WallClock = TestWallClock(),
+        restAlarm: RestAlarm = RecordingRestAlarm()
     ) = RoutineDetailViewModel(
         SavedStateHandle(
             mapOf(
@@ -127,7 +130,8 @@ class RoutineDetailViewModelTest {
         allowance,
         SampleWorkoutData.catalog,
         clock,
-        wallClock
+        wallClock,
+        restAlarm
     )
 
     // A week that is over turns its days into records, so a fixture meant to be
@@ -243,11 +247,12 @@ class RoutineDetailViewModelTest {
         assertThat(viewModel.uiState.value.routine.isComplete).isTrue()
     }
 
-    // The card's minutes are the timer's length, whatever the estimate says they are.
-    private fun RoutineDetailViewModel.seconds(position: Int) = exercise(position).minutes * 60
+    // A countdown is as long as the hold it times: the next set still to do.
+    private fun RoutineDetailViewModel.seconds(position: Int): Int =
+        checkNotNull(exercise(position).measuredSet?.targetSeconds) { "nothing to time at $position" }
 
     @Test
-    fun startingATimerCountsDownFromTheExerciseDuration() = runTest {
+    fun startingATimerCountsDownFromTheHoldItTimes() = runTest {
         val viewModel = loadedViewModel()
 
         viewModel.startTimer(viewModel.exercise(2))
@@ -347,21 +352,19 @@ class RoutineDetailViewModelTest {
         assertThat(viewModel.isCompleted(2)).isFalse()
     }
 
-    // Running out is not somebody doing the work, and the numbers it used to
-    // write became next week's anchor.
+    // The pause between sets of a movement counted in reps is the rest's to
+    // count. A second clock over the same minutes would time nothing and log
+    // nothing, so there is none to start.
     @Test
-    fun theCountdownReachingZeroLogsNothingOnAnExerciseCountedInReps() = runTest {
+    fun aMovementCountedInRepsHasNoCountdownToStart() = runTest {
         val viewModel = loadedViewModel()
 
         viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
         runCurrent()
 
-        assertThat(viewModel.isCompleted(4)).isFalse()
+        assertThat(viewModel.uiState.value.timer).isNull()
         val sets = viewModel.exercise(4).sets
         assertThat(sets.none { it.isCompleted }).isTrue()
-        assertThat(sets.mapNotNull { it.actualReps }).isEmpty()
-        assertThat(sets.mapNotNull { it.actualWeightKg }).isEmpty()
         assertThat(sets.mapNotNull { it.actualSeconds }).isEmpty()
     }
 
@@ -369,8 +372,9 @@ class RoutineDetailViewModelTest {
     fun theCountdownReachingZeroEndsAtZeroRatherThanDisappearing() = runTest {
         val viewModel = loadedViewModel()
 
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L)
         runCurrent()
 
         val timer = viewModel.uiState.value.timer
@@ -385,8 +389,9 @@ class RoutineDetailViewModelTest {
     fun theEndOfACountdownNobodyWasWatchingIsNotKeptForLater() = runTest {
         val viewModel = loadedViewModel()
 
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L)
         advanceUntilIdle()
 
         val alerts = mutableListOf<Unit>()
@@ -403,8 +408,9 @@ class RoutineDetailViewModelTest {
         val alerts = mutableListOf<Unit>()
         val collecting = launch { viewModel.timerFinished.toList(alerts) }
 
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L)
         advanceUntilIdle()
 
         assertThat(alerts).hasSize(1)
@@ -422,7 +428,7 @@ class RoutineDetailViewModelTest {
         viewModel.startTimer(viewModel.exercise(1))
 
         assertThat(viewModel.uiState.value.timer?.totalSeconds).isEqualTo(HOLD_SECONDS)
-        assertThat(viewModel.seconds(1)).isGreaterThan(HOLD_SECONDS)
+        assertThat(viewModel.exercise(1).minutes * 60).isGreaterThan(HOLD_SECONDS)
     }
 
     @Test
@@ -431,7 +437,7 @@ class RoutineDetailViewModelTest {
         val viewModel = loadedViewModel(dayNumber = 1, repository = repository)
 
         viewModel.startTimer(viewModel.exercise(1))
-        advanceTimeBy(viewModel.seconds(1) * 1_000L)
+        advanceTimeBy(HOLD_SECONDS * 1_000L)
         advanceUntilIdle()
 
         val set = viewModel.exercise(1).sets.single()
@@ -442,16 +448,63 @@ class RoutineDetailViewModelTest {
         coVerify { repository.updateExerciseSet(match { it.actualSeconds != null }, 50) }
     }
 
+    // Each hold of a movement done in several is timed for itself: the
+    // countdown is one set long, and what it measured is that set's alone.
     @Test
-    fun aTimedExerciseOfSeveralSetsIsLeftAloneWhenTheCountdownEnds() = runTest {
+    fun onATimedExerciseOfSeveralSetsTheCountdownFillsTheSetItTimed() = runTest {
         val viewModel = loadedViewModel()
 
+        val hold = viewModel.seconds(2)
         viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(viewModel.seconds(2) * 1_000L)
+        assertThat(viewModel.uiState.value.timer?.totalSeconds).isEqualTo(hold)
+        advanceTimeBy(hold * 1_000L)
         advanceUntilIdle()
 
-        assertThat(viewModel.exercise(2).sets.mapNotNull { it.actualSeconds }).isEmpty()
+        val sets = viewModel.exercise(2).sets
+        assertThat(sets.first().actualSeconds).isEqualTo(hold)
+        assertThat(sets.drop(1).mapNotNull { it.actualSeconds }).isEmpty()
+        assertThat(sets.none { it.isCompleted }).isTrue()
         assertThat(viewModel.isCompleted(2)).isFalse()
+    }
+
+    // Ticking the set that was held puts the button back for the next one.
+    @Test
+    fun tickingTheSetThatWasHeldMakesWayForTheNextHold() = runTest {
+        val viewModel = loadedViewModel()
+
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L)
+        advanceUntilIdle()
+        viewModel.updateSet(2, viewModel.exercise(2).sets.first().copy(isCompleted = true))
+        runCurrent()
+        assertThat(viewModel.uiState.value.timer).isNull()
+
+        viewModel.startTimer(viewModel.exercise(2))
+        assertThat(viewModel.uiState.value.timer?.setNumber).isEqualTo(2)
+        viewModel.stopTimer()
+        viewModel.skipRest()
+    }
+
+    // A hold under way is not ended by ticking a set that came before it.
+    @Test
+    fun tickingAnEarlierSetLeavesTheHoldUnderWayAlone() = runTest {
+        val viewModel = loadedViewModel()
+
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L)
+        advanceUntilIdle()
+        viewModel.stopTimer()
+        viewModel.startTimer(viewModel.exercise(2))
+        assertThat(viewModel.uiState.value.timer?.setNumber).isEqualTo(2)
+
+        viewModel.updateSet(2, viewModel.exercise(2).sets.first().copy(isCompleted = true))
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.timer?.setNumber).isEqualTo(2)
+        viewModel.stopTimer()
+        viewModel.skipRest()
     }
 
     private val timedPlan = WeeklyWorkoutPlan(
@@ -489,27 +542,41 @@ class RoutineDetailViewModelTest {
     fun theCountdownKeepsRunningRightUpToTheLastSecond() = runTest {
         val viewModel = loadedViewModel()
 
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L - 1_000L)
+        val hold = viewModel.seconds(2)
+        viewModel.startTimer(viewModel.exercise(2))
+        advanceTimeBy(hold * 1_000L - 1_000L)
         runCurrent()
 
         assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(1)
-        assertThat(viewModel.isCompleted(4)).isFalse()
+        assertThat(viewModel.isCompleted(2)).isFalse()
     }
 
     @Test
     fun startingAnotherExerciseReplacesTheRunningTimer() = runTest {
-        val viewModel = loadedViewModel()
+        val sidePlank = timedPlan.workoutDays.single().exercises.single().copy(
+            id = 51,
+            exerciseKey = "side_plank",
+            name = "Side Plank",
+            sets = listOf(ExerciseSet(id = 510, setNumber = 1, targetSeconds = 30)),
+            sortOrder = 1
+        )
+        val twoHolds = timedPlan.copy(
+            workoutDays = timedPlan.workoutDays.map { day ->
+                day.copy(exercises = day.exercises + sidePlank, exerciseCount = 2)
+            }
+        )
+        val viewModel = loadedViewModel(dayNumber = 1, repository = repositoryWith(twoHolds))
 
-        viewModel.startTimer(viewModel.exercise(2))
+        viewModel.startTimer(viewModel.exercise(1))
         advanceTimeBy(3_000)
         runCurrent()
-        viewModel.startTimer(viewModel.exercise(3))
+        viewModel.startTimer(viewModel.exercise(2))
         advanceTimeBy(1_000)
         runCurrent()
 
-        assertThat(viewModel.uiState.value.timer?.position).isEqualTo(3)
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(299)
+        assertThat(viewModel.uiState.value.timer?.position).isEqualTo(2)
+        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(29)
+        viewModel.stopTimer()
     }
 
     @Test

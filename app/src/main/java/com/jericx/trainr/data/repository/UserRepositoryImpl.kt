@@ -151,6 +151,10 @@ class UserRepositoryImpl(
         userDao.updateWorkoutDay(mapper.mapToEntity(day, weeklyPlanId))
     }
 
+    override suspend fun setSessionStart(dayId: Long, startedAtMillis: Long?) {
+        userDao.setWorkoutDayStartedAt(dayId, startedAtMillis)
+    }
+
     override suspend fun saveEditedDay(
         day: WorkoutDay,
         weeklyPlanId: Long,

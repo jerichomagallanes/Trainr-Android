@@ -88,7 +88,11 @@ class RestBetweenSetsTest {
         )
     )
 
-    private fun TestScope.viewModel(plan: WeeklyWorkoutPlan): RoutineDetailViewModel {
+    private fun TestScope.viewModel(
+        plan: WeeklyWorkoutPlan,
+        alarm: RecordingRestAlarm = RecordingRestAlarm(),
+        clock: ElapsedClock = ElapsedClock { testScheduler.currentTime }
+    ): RoutineDetailViewModel {
         val repository = mockk<UserRepository>(relaxed = true).also {
             coEvery { it.getCurrentUser() } returns UserProfile(id = 1)
             every { it.getWeeklyWorkoutPlans(1) } returns flowOf(listOf(plan))
@@ -108,8 +112,9 @@ class RestBetweenSetsTest {
             adjustments,
             mockk<AdjustmentAllowance>(relaxed = true),
             SampleWorkoutData.catalog,
-            ElapsedClock { testScheduler.currentTime },
-            WallClock { System.currentTimeMillis() }
+            clock,
+            WallClock { System.currentTimeMillis() },
+            alarm
         ).also { advanceUntilIdle() }
     }
 
@@ -245,9 +250,115 @@ class RestBetweenSetsTest {
         assertThat(viewModel.uiState.value.rest?.remainingSeconds).isEqualTo(90)
     }
 
+    // The screen stops counting when the phone sleeps, so the end of the rest
+    // is handed to the system as well, for the lock screen to say.
     @Test
-    fun startingAMovementsOwnCountdownEndsTheRest() = runTest {
-        val viewModel = viewModel(plan(rows, squats))
+    fun theAlarmIsSetForTheMomentTheRestEnds() = runTest {
+        val alarm = RecordingRestAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+        val started = testScheduler.currentTime
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+
+        assertThat(alarm.endsAtMillis).isEqualTo(started + 90_000)
+    }
+
+    @Test
+    fun moreTimeMovesTheAlarmWithTheRest() = runTest {
+        val alarm = RecordingRestAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+        val started = testScheduler.currentTime
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+        viewModel.extendRest()
+
+        assertThat(alarm.endsAtMillis)
+            .isEqualTo(started + (90 + RoutineDetailViewModel.REST_STEP_SECONDS) * 1000L)
+    }
+
+    @Test
+    fun aRestThatIsSkippedOrTakenBackCallsItsAlarmOff() = runTest {
+        val alarm = RecordingRestAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+        viewModel.skipRest()
+        assertThat(alarm.endsAtMillis).isNull()
+
+        viewModel.tick(position = 2, setNumber = 1)
+        runCurrent()
+        assertThat(alarm.endsAtMillis).isNotNull()
+        viewModel.tick(position = 2, setNumber = 1, done = false)
+        runCurrent()
+        assertThat(alarm.endsAtMillis).isNull()
+    }
+
+    // Calling it off as the rest runs out would race the alarm it is: the
+    // screen's own count and the system's reach the end together.
+    @Test
+    fun aRestThatRunsOutLeavesItsAlarmToRing() = runTest {
+        val alarm = RecordingRestAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+
+        viewModel.tick(position = 2, setNumber = 1)
+        advanceTimeBy(61_000)
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.rest).isNull()
+        assertThat(alarm.timesCalledOff).isEqualTo(0)
+    }
+
+    @Test
+    fun withNoRestRunningThereIsNothingToCallOff() = runTest {
+        val alarm = RecordingRestAlarm()
+        val viewModel = viewModel(plan(exercise(30, "bent_over_row", rest = 0), squats), alarm)
+
+        viewModel.tick(position = 1, setNumber = 1)
+        viewModel.skipRest()
+        runCurrent()
+
+        assertThat(alarm.timesCalledOff).isEqualTo(0)
+    }
+
+    // The lock screen said it when it happened. Coming back to the phone, the
+    // bar has gone and nothing rings for a rest that ended minutes ago.
+    @Test
+    fun anEndThePhoneSleptThroughIsNotPlayedBack() = runTest {
+        var slept = 0L
+        val viewModel = viewModel(
+            plan(rows, squats),
+            clock = ElapsedClock { testScheduler.currentTime + slept }
+        )
+        var announced = 0
+        val listening = launch { viewModel.restFinished.collect { announced++ } }
+        runCurrent()
+
+        viewModel.tick(position = 2, setNumber = 1)
+        runCurrent()
+        slept = 5 * 60_000L
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.rest).isNull()
+        assertThat(announced).isEqualTo(0)
+        listening.cancel()
+    }
+
+    @Test
+    fun startingAHoldsOwnCountdownEndsTheRest() = runTest {
+        val plank = WorkoutExercise(
+            id = 32,
+            exerciseKey = "plank",
+            name = "plank",
+            measure = ExerciseMeasure.DURATION,
+            sets = listOf(ExerciseSet(id = 320, setNumber = 1, targetSeconds = 45)),
+            durationMinutes = 2,
+            restTime = 30
+        )
+        val viewModel = viewModel(plan(rows, plank))
 
         viewModel.tick(position = 1, setNumber = 1)
         runCurrent()
@@ -255,6 +366,22 @@ class RestBetweenSetsTest {
         runCurrent()
 
         assertThat(viewModel.uiState.value.rest).isNull()
+        assertThat(viewModel.uiState.value.timer?.totalSeconds).isEqualTo(45)
         viewModel.stopTimer()
+    }
+
+    // One clock for one job: with the rest counting the pause, a countdown on
+    // a movement counted in reps has nothing left to time.
+    @Test
+    fun aMovementCountedInRepsKeepsItsRestWhenAskedForACountdown() = runTest {
+        val viewModel = viewModel(plan(rows, squats))
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+        viewModel.startTimer(viewModel.exercise(2))
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.timer).isNull()
+        assertThat(viewModel.uiState.value.rest?.remainingSeconds).isEqualTo(90)
     }
 }

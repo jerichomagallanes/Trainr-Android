@@ -10,6 +10,9 @@ data class ExerciseTimerUi(
     // The row the countdown was started on: a reload may leave a different
     // movement at that position, and the hold must not follow it there.
     val exerciseId: Long = 0,
+    // The set being held. What the countdown measured is that set's and no
+    // other's, whichever set is next by the time it runs out.
+    val setNumber: Int = 0,
     // Null while paused, when remainingSeconds is the truth instead.
     val endsAtMillis: Long? = null,
     val isFinished: Boolean = false
@@ -53,13 +56,20 @@ data class ExerciseTimerUi(
     )
 
     companion object {
-        fun running(position: Int, exerciseId: Long, totalSeconds: Int, nowMillis: Long) =
+        fun running(
+            position: Int,
+            exerciseId: Long,
+            setNumber: Int,
+            totalSeconds: Int,
+            nowMillis: Long
+        ) =
             ExerciseTimerUi(
                 position = position,
                 remainingSeconds = totalSeconds,
                 isRunning = true,
                 totalSeconds = totalSeconds,
                 exerciseId = exerciseId,
+                setNumber = setNumber,
                 endsAtMillis = nowMillis + totalSeconds * MILLIS_PER_SECOND
             )
 

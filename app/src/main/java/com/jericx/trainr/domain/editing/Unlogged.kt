@@ -12,6 +12,7 @@ fun WorkoutDay.unlogged(): WorkoutDay = copy(
     id = 0,
     status = WorkoutStatus.NOT_STARTED,
     completedAt = null,
+    startedAt = null,
     // A substitute was for the day it was swapped in on, and the movement it
     // stood in for is still in the plan.
     exercises = exercises.filter { it.addedBy == null }

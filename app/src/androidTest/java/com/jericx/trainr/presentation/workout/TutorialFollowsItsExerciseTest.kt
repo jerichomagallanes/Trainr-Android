@@ -33,6 +33,7 @@ import com.jericx.trainr.presentation.workout.util.WorkoutWeek
 import com.jericx.trainr.testing.HiltTestActivity
 import com.jericx.trainr.testing.InMemoryAdjustmentRepository
 import com.jericx.trainr.testing.OneWeekRepository
+import com.jericx.trainr.testing.SilentRestAlarm
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
@@ -76,7 +77,8 @@ class TutorialFollowsItsExerciseTest {
             NoAllowance,
             SampleWorkoutData.catalog,
             ElapsedClock { 0L },
-            WallClock { System.currentTimeMillis() }
+            WallClock { System.currentTimeMillis() },
+            SilentRestAlarm
         )
         composeTestRule.setContent {
             TrainrTheme {
