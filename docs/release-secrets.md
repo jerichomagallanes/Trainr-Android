@@ -59,10 +59,10 @@ The version a candidate carries: `1.1`, `2.0`, `1.0.2`. On Android it is
 than set in GitHub. `versionCode` needs nothing; it is the commit count.
 
 Change it on `version/X.Y` the moment a release line starts a new version,
-before the first candidate of that version is built, and set the iOS
-repository's `MARKETING_VERSION` variable to the same string in the same
-sitting. It is the one number the two stores must agree on for one release of
-one product, and nothing links or checks them.
+before the first candidate of that version is built, and set
+`MARKETING_VERSION` in the iOS project to the same string in the same sitting.
+It is the one number the two stores must agree on for one release of one
+product, and nothing links or checks them.
 
 ## The secrets
 
