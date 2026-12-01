@@ -1,5 +1,11 @@
 package com.jericx.trainr.domain.editing
 
+import com.jericx.trainr.domain.model.WorkoutExercise
+import com.jericx.trainr.domain.model.ExerciseSet
+import com.jericx.trainr.domain.model.ExerciseMeasure
+import com.jericx.trainr.domain.model.Equipment
+import com.jericx.trainr.domain.catalog.MuscleGroup
+import com.jericx.trainr.domain.catalog.OwnExercises
 import com.google.common.truth.Truth.assertThat
 import com.jericx.trainr.domain.model.WorkoutStatus
 import com.jericx.trainr.domain.unstuck.planned
@@ -256,5 +262,99 @@ class WorkoutDraftTest {
         val key = draft.keyOf("plank")
 
         assertThat(draft.pairing(key, key)).isEqualTo(draft)
+    }
+
+    // MARK: one of the client's own, changed from its page
+
+    private val sandbag = OwnExercises.entry(
+        "own_sandbag", "Sandbag toss", Equipment.OTHER, MuscleGroup.GLUTES, ExerciseMeasure.REPS
+    )
+
+    private fun sandbagIn(draft: WorkoutDraft, sets: Int = 4): WorkoutDraft = draft.adding(
+        listOf(
+            WorkoutExercise(
+                exerciseKey = sandbag.key,
+                name = sandbag.name,
+                measure = ExerciseMeasure.REPS,
+                sets = (1..sets).map { ExerciseSet(setNumber = it, targetReps = 10) },
+                restTime = 75
+            )
+        )
+    )
+
+    @Test
+    fun aRenameReachesEveryPlaceTheMovementStands() {
+        val draft = sandbagIn(WorkoutDraft(dayNumber = 1))
+
+        val renamed = draft.refreshedFrom(sandbag.copy(name = "Sandbag throw")) { error("not rebuilt") }
+
+        val exercise = renamed.exercises.single { it.exercise.exerciseKey == sandbag.key }.exercise
+        assertThat(exercise.name).isEqualTo("Sandbag throw")
+        assertThat(exercise.sets).isEqualTo(draft.exercises.single().exercise.sets)
+    }
+
+    // Counted another way, its sets are made again for the new answer. It
+    // keeps its place, its superset and the rest the client gave it.
+    @Test
+    fun countedAnotherWayItsSetsAreMadeAgainInItsPlace() {
+        val draft = sandbagIn(WorkoutDraft(dayNumber = 1)).let { it.pairing(it.exercises[0].key, it.exercises[0].key) }
+        val stale = draft.exercises.single().exercise.copy(supersetGroup = 3)
+        val placed = draft.copy(exercises = listOf(draft.exercises.single().copy(exercise = stale, repsWereTyped = true)))
+        var askedWith: WorkoutExercise? = null
+
+        val timed = placed.refreshedFrom(sandbag.copy(measure = ExerciseMeasure.DURATION)) { old ->
+            askedWith = old
+            WorkoutExercise(
+                exerciseKey = sandbag.key,
+                name = sandbag.name,
+                measure = ExerciseMeasure.DURATION,
+                sets = (1..old.sets.size).map { ExerciseSet(setNumber = it, targetSeconds = 30) },
+                restTime = 60
+            )
+        }
+
+        val exercise = timed.exercises.single()
+        assertThat(askedWith?.sets).hasSize(4)
+        assertThat(exercise.exercise.measure).isEqualTo(ExerciseMeasure.DURATION)
+        assertThat(exercise.exercise.sets.map { it.targetSeconds }).containsExactly(30, 30, 30, 30)
+        assertThat(exercise.exercise.supersetGroup).isEqualTo(3)
+        assertThat(exercise.exercise.restTime).isEqualTo(75)
+        assertThat(exercise.repsWereTyped).isFalse()
+        assertThat(exercise.key).isEqualTo(placed.exercises.single().key)
+    }
+
+    // A set already logged is a record of something that happened, in the
+    // shape it happened in.
+    @Test
+    fun aMovementWithALoggedSetKeepsItsSetsWhenCountedAnotherWay() {
+        val draft = sandbagIn(WorkoutDraft(dayNumber = 1))
+        val logged = draft.copy(
+            exercises = draft.exercises.map { entry ->
+                entry.copy(
+                    exercise = entry.exercise.copy(
+                        sets = entry.exercise.sets.mapIndexed { i, set -> set.copy(isCompleted = i == 0) }
+                    )
+                )
+            }
+        )
+
+        val after = logged.refreshedFrom(sandbag.copy(name = "Sandbag throw", measure = ExerciseMeasure.DURATION)) {
+            error("a logged movement is never rebuilt")
+        }
+
+        assertThat(after.exercises.single().exercise.name).isEqualTo("Sandbag throw")
+        assertThat(after.exercises.single().exercise.measure).isEqualTo(ExerciseMeasure.REPS)
+        assertThat(after.exercises.single().exercise.sets).isEqualTo(logged.exercises.single().exercise.sets)
+    }
+
+    @Test
+    fun otherMovementsAreLeftAlone() {
+        val draft = sandbagIn(WorkoutDraft(dayNumber = 1)).adding(
+            listOf(WorkoutExercise(exerciseKey = "push_up", name = "Push-Up", sets = listOf(ExerciseSet(setNumber = 1))))
+        )
+
+        val after = draft.refreshedFrom(sandbag.copy(name = "Sandbag throw")) { null }
+
+        assertThat(after.exercises.map { it.exercise.name }).containsExactly("Sandbag throw", "Push-Up").inOrder()
     }
 }

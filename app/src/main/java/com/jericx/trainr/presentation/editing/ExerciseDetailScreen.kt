@@ -76,6 +76,7 @@ fun ExerciseDetailScreen(
     // only to read: on a movement already in the workout there is nothing to add.
     offer: ExerciseOffer? = null,
     onAccept: () -> Unit = {},
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
@@ -108,10 +109,19 @@ fun ExerciseDetailScreen(
                         color = colors.onSurfaceMuted
                     )
                     History(state)
-                    TrainrQuietButton(
-                        text = stringResource(R.string.own_delete),
-                        onClick = { askToDelete = true }
-                    )
+                    // Still on their list, it is still theirs to change or to
+                    // take off it. A deleted one is only its history.
+                    if (state.canChange) {
+                        TrainrButton(
+                            text = stringResource(R.string.own_edit),
+                            onClick = onEdit,
+                            isPrimary = false
+                        )
+                        TrainrQuietButton(
+                            text = stringResource(R.string.own_delete),
+                            onClick = { askToDelete = true }
+                        )
+                    }
                     return@Column
                 }
 

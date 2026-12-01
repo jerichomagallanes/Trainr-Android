@@ -41,6 +41,7 @@ class ExerciseDetailScreenTest {
 
     private var accepted = 0
     private var deleted = 0
+    private var edited = 0
 
     private fun setScreen(state: ExerciseDetailUiState, offer: ExerciseOffer? = null) {
         composeTestRule.setContent {
@@ -49,6 +50,7 @@ class ExerciseDetailScreenTest {
                     state = state,
                     offer = offer,
                     onAccept = { accepted++ },
+                    onEdit = { edited++ },
                     onDelete = { deleted++ }
                 )
             }
@@ -137,7 +139,7 @@ class ExerciseDetailScreenTest {
 
     @Test
     fun deletingAMovementOfTheirOwnAsksFirst() {
-        setScreen(bench.copy(isOwn = true, name = "Landmine twist", steps = emptyList()))
+        setScreen(bench.copy(isOwn = true, canChange = true, name = "Landmine twist", steps = emptyList()))
 
         composeTestRule.onNodeWithText(string(R.string.own_delete)).performScrollTo().performClick()
         composeTestRule.onNodeWithText(string(R.string.own_delete_title, "Landmine twist"))
@@ -146,6 +148,27 @@ class ExerciseDetailScreenTest {
 
         composeTestRule.onAllNodesWithText(string(R.string.own_delete))[1].performClick()
         assertThat(deleted).isEqualTo(1)
+    }
+
+    // Still on their list, it is still theirs to change.
+    @Test
+    fun aMovementOfTheirOwnCanBeChangedFromItsPage() {
+        setScreen(bench.copy(isOwn = true, canChange = true, name = "Landmine twist", steps = emptyList()))
+
+        composeTestRule.onNodeWithText(string(R.string.own_edit).uppercase()).performScrollTo().performClick()
+
+        assertThat(edited).isEqualTo(1)
+    }
+
+    // Deleted, it is only its history: there is nothing left to change or
+    // take off a list it is no longer on.
+    @Test
+    fun aMovementOfTheirOwnTheyHaveDeletedIsOnlyItsHistory() {
+        setScreen(bench.copy(isOwn = true, canChange = false, name = "Landmine twist", steps = emptyList()))
+
+        composeTestRule.onNodeWithText(string(R.string.own_no_how_to)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(string(R.string.own_edit).uppercase()).assertDoesNotExist()
+        composeTestRule.onNodeWithText(string(R.string.own_delete)).assertDoesNotExist()
     }
 
     @Test

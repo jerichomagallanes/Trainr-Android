@@ -87,4 +87,40 @@ class OwnExerciseScreenTest {
         composeTestRule.onNodeWithText(string(R.string.own_name_taken)).assertIsDisplayed()
         createButton().assertIsNotEnabled()
     }
+
+    // MARK: changing one of theirs
+
+    private fun saveChangesButton() = composeTestRule.onNode(
+        hasText(string(R.string.own_save).uppercase()) and hasClickAction()
+    )
+
+    // The same four questions, already answered, with the change to save.
+    @Test
+    fun changingOneOfTheirsIsTheSameQuestionsAnsweredWithTheChangeToSave() {
+        setScreen(OwnExerciseUiState(form = answered, editingKey = "own_1", isInWorkouts = false))
+
+        composeTestRule.onNodeWithText(string(R.string.own_title_edit)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(string(R.string.own_title_new)).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Landmine twist").assertIsDisplayed()
+        createButton().assertDoesNotExist()
+
+        composeTestRule.onNodeWithText(string(R.string.own_measure_time)).performScrollTo().performClick()
+        assertThat(measures).containsExactly(ExerciseMeasure.DURATION)
+        composeTestRule.onNodeWithText(string(R.string.own_measure_locked)).assertDoesNotExist()
+
+        saveChangesButton().assertIsEnabled().performClick()
+        assertThat(saves).isEqualTo(1)
+    }
+
+    // A workout has it, so the sets already written, and anything logged,
+    // are in this shape: the answer is held, and the page says why.
+    @Test
+    fun onceAWorkoutHasItHowASetIsCountedIsHeldAndThePageSaysWhy() {
+        setScreen(OwnExerciseUiState(form = answered, editingKey = "own_1", isInWorkouts = true))
+
+        composeTestRule.onNodeWithText(string(R.string.own_measure_locked)).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(string(R.string.own_measure_time)).performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithText(string(R.string.own_measure_weight)).assertIsNotEnabled()
+        saveChangesButton().assertIsEnabled()
+    }
 }

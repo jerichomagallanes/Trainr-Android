@@ -207,6 +207,26 @@ interface UserDao {
 
     @Query("UPDATE custom_exercises SET retiredAt = :retiredAt WHERE exerciseKey = :key")
     suspend fun retireCustomExercise(key: String, retiredAt: Long)
+
+    // Only one still on the list: a deleted movement is not changed.
+    @Query(
+        "UPDATE custom_exercises SET name = :name, equipment = :equipment, " +
+            "primaryMuscle = :primaryMuscle, measure = :measure " +
+            "WHERE exerciseKey = :key AND retiredAt IS NULL"
+    )
+    suspend fun updateCustomExercise(
+        key: String,
+        name: String,
+        equipment: String,
+        primaryMuscle: String,
+        measure: String
+    ): Int
+
+    @Query("UPDATE workout_exercises SET name = :name WHERE exerciseKey = :key")
+    suspend fun renameWorkoutExercises(key: String, name: String)
+
+    @Query("SELECT COUNT(*) FROM workout_exercises WHERE exerciseKey = :key")
+    suspend fun countWorkoutExercisesWith(key: String): Int
 }
 
 data class PerformedSetRow(

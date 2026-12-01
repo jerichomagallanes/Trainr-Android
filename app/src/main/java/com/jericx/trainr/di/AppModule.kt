@@ -43,6 +43,7 @@ import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.intent.IntentInterpreter
 import com.jericx.trainr.domain.unstuck.intent.LocalModelInstaller
 import com.jericx.trainr.llama.LlamaEngine
+import androidx.room.withTransaction
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -190,9 +191,15 @@ object AppModule {
     @Singleton
     fun provideOwnExerciseShelf(
         @ApplicationContext context: Context,
+        database: TrainrDatabase,
         userDao: UserDao,
         clock: WallClock
-    ): OwnExerciseShelf = OwnExerciseShelf(AssetExerciseCatalog(context), userDao, clock)
+    ): OwnExerciseShelf = OwnExerciseShelf(
+        shipped = AssetExerciseCatalog(context),
+        dao = userDao,
+        clock = clock,
+        inTransaction = { block -> database.withTransaction { block() } }
+    )
 
     @Provides
     @Singleton

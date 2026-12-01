@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -38,7 +39,10 @@ fun TrainrToggleChip(
     horizontalPadding: Dp = Spacing.large,
     // A picture before the label, which also pulls the label to the start:
     // a thumbnail chip reads as a row, not a centred pill.
-    leading: (@Composable () -> Unit)? = null
+    leading: (@Composable () -> Unit)? = null,
+    // An answer that cannot be changed. The chosen one keeps its look, so it
+    // still says what was chosen; the others fade back.
+    enabled: Boolean = true
 ) {
     val colors = MaterialTheme.trainrColors
 
@@ -48,7 +52,10 @@ fun TrainrToggleChip(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Surface(
             onClick = onClick,
-            modifier = modifier.height(height),
+            enabled = enabled,
+            modifier = modifier
+                .height(height)
+                .alpha(if (enabled || selected) 1f else DISABLED_ALPHA),
             shape = MaterialTheme.shapes.medium,
             color = if (selected) colors.surfaceSelected else colors.surfaceCard,
             // The frames keep the outline on selected chips too.
@@ -92,6 +99,8 @@ fun TrainrToggleChip(
         }
     }
 }
+
+private const val DISABLED_ALPHA = 0.45f
 
 @Preview(showBackground = true)
 @Composable

@@ -57,7 +57,7 @@ fun OwnExerciseScreen(
         onBackClick = onBack,
         bottomButton = {
             TrainrButton(
-                text = stringResource(R.string.own_create),
+                text = stringResource(if (state.isEditing) R.string.own_save else R.string.own_create),
                 onClick = onSave,
                 enabled = state.canBeSaved
             )
@@ -73,7 +73,7 @@ fun OwnExerciseScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.medium)
         ) {
             TrainrScreenTitle(
-                text = stringResource(R.string.own_title_new),
+                text = stringResource(if (state.isEditing) R.string.own_title_edit else R.string.own_title_new),
                 modifier = Modifier.semantics { heading() }
             )
 
@@ -137,7 +137,17 @@ fun OwnExerciseScreen(
                         selected = measure == form.measure,
                         onClick = { onMeasure(measure) },
                         height = ComponentHeight.Medium,
-                        horizontalPadding = Spacing.tight
+                        horizontalPadding = Spacing.tight,
+                        enabled = !state.measureIsLocked
+                    )
+                }
+                // Said only once it is known: a workout has it, so the sets
+                // already written, and anything logged, are in this shape.
+                if (state.isInWorkouts == true) {
+                    Text(
+                        text = stringResource(R.string.own_measure_locked),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceMuted
                     )
                 }
             }

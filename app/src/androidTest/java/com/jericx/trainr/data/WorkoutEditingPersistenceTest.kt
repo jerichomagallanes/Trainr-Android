@@ -1,5 +1,6 @@
 package com.jericx.trainr.data
 
+import androidx.room.withTransaction
 import com.jericx.trainr.domain.model.ExerciseMeasure
 import com.jericx.trainr.domain.catalog.OwnExerciseForm
 import com.jericx.trainr.domain.catalog.MuscleGroup
@@ -370,5 +371,46 @@ class WorkoutEditingPersistenceTest {
         assertThat(OwnExerciseShelf(catalog, db.userDao, WallClock { NOW }).own).isEmpty()
         assertThat(OwnExerciseShelf(catalog, db.userDao, WallClock { NOW })[made.key]?.name)
             .isEqualTo("Landmine twist")
+    }
+
+    // A new name for one of their own reaches every workout that has it, in
+    // the same write as the movement itself; and once a workout has it, how a
+    // set of it is counted stays.
+    @Test
+    fun changingOneOfTheirOwnRenamesItInEveryWorkoutAndKeepsHowItIsCounted() = runTest {
+        val week = seedWeek()
+        val day = week.unstarted()
+        val shelf = OwnExerciseShelf(
+            catalog, db.userDao, WallClock { NOW }, inTransaction = { block -> db.withTransaction { block() } }
+        )
+        val form = OwnExerciseForm(
+            name = "Landmine twist",
+            equipment = Equipment.BARBELL,
+            primary = MuscleGroup.ABDOMINALS,
+            measure = ExerciseMeasure.WEIGHT_AND_REPS
+        )
+        val made = checkNotNull(shelf.create(form))
+        assertThat(shelf.isInWorkouts(made.key)).isFalse()
+        val added = checkNotNull(
+            ExercisePrefill(shelf).exerciseFor(made.key, user.copy(id = userId), emptyList(), NOW)
+        )
+        workouts.saveEditedDay(
+            WorkoutDraft.of(day).adding(listOf(added)).toDay(day, "Workout")
+                .described(user.copy(id = userId), shelf),
+            week.id,
+            NOW
+        )
+        assertThat(shelf.isInWorkouts(made.key)).isTrue()
+
+        val renamed = shelf.update(made.key, form.copy(name = "Sandbag rotation", primary = MuscleGroup.LOWER_BACK))
+
+        assertThat(renamed?.name).isEqualTo("Sandbag rotation")
+        assertThat(reread(day.id).exercises.last().name).isEqualTo("Sandbag rotation")
+        assertThat(shelf.update(made.key, form.copy(name = "Sandbag rotation", measure = ExerciseMeasure.REPS)))
+            .isNull()
+        val fresh = OwnExerciseShelf(catalog, db.userDao, WallClock { NOW })[made.key]
+        assertThat(fresh?.name).isEqualTo("Sandbag rotation")
+        assertThat(fresh?.primary).isEqualTo(MuscleGroup.LOWER_BACK)
+        assertThat(fresh?.measure).isEqualTo(ExerciseMeasure.WEIGHT_AND_REPS)
     }
 }

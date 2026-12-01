@@ -22,6 +22,9 @@ class OwnExerciseShelfTest {
     private val rows = mutableListOf<CustomExerciseEntity>()
     private val dao = mockk<UserDao>(relaxed = true)
     private var made = 0
+    // How many workout rows have each key, standing in for the workouts table.
+    private val inWorkouts = mutableMapOf<String, Int>()
+    private val renamed = mutableListOf<Pair<String, String>>()
 
     @Before
     fun setUp() {
@@ -34,6 +37,22 @@ class OwnExerciseShelfTest {
             val key = firstArg<String>()
             rows.replaceAll { if (it.exerciseKey == key) it.copy(retiredAt = secondArg()) else it }
         }
+        coEvery { dao.updateCustomExercise(any(), any(), any(), any(), any()) } answers {
+            val key = arg<String>(0)
+            val index = rows.indexOfFirst { it.exerciseKey == key && it.retiredAt == null }
+            if (index < 0) {
+                0
+            } else {
+                rows[index] = rows[index].copy(
+                    name = arg(1), equipment = arg(2), primaryMuscle = arg(3), measure = arg(4)
+                )
+                1
+            }
+        }
+        coEvery { dao.renameWorkoutExercises(any(), any()) } answers {
+            renamed += firstArg<String>() to secondArg<String>()
+        }
+        coEvery { dao.countWorkoutExercisesWith(any()) } answers { inWorkouts[firstArg()] ?: 0 }
     }
 
     private fun shelf() = OwnExerciseShelf(testCatalog, dao, WallClock { 1_000L }) { "own_${++made}" }
@@ -101,6 +120,87 @@ class OwnExerciseShelfTest {
 
         assertThat(shelf.own).isEmpty()
         assertThat(shelf["own_1"]?.name).isEqualTo("Landmine press")
+    }
+
+    // MARK: changing one of theirs
+
+    // The key is what every workout and every logged set know it by, so it
+    // stays; everything the client answered can change.
+    @Test
+    fun aChangedMovementKeepsItsKeyAndIsListedAsItNowIs() = runTest {
+        val shelf = shelf()
+        shelf.create(landmine)
+
+        val changed = shelf.update(
+            "own_1",
+            landmine.copy(name = "Sandbag shouldering", equipment = Equipment.DUMBBELL, primary = MuscleGroup.LATS)
+        )
+
+        assertThat(changed?.key).isEqualTo("own_1")
+        assertThat(shelf.own.map { it.name }).containsExactly("Sandbag shouldering")
+        assertThat(shelf["own_1"]?.equipment).isEqualTo(Equipment.DUMBBELL)
+        assertThat(shelf["own_1"]?.primary).isEqualTo(MuscleGroup.LATS)
+        // And a shelf that has never seen it reads it back the same.
+        assertThat(shelf()["own_1"]?.name).isEqualTo("Sandbag shouldering")
+    }
+
+    // It is the same movement, so every workout that has it, logged or not,
+    // takes the name the client now gives it.
+    @Test
+    fun aNewNameReachesEveryWorkoutThatHasIt() = runTest {
+        val shelf = shelf()
+        shelf.create(landmine)
+
+        shelf.update("own_1", landmine.copy(name = "  Sandbag   shouldering "))
+
+        assertThat(renamed).containsExactly("own_1" to "Sandbag shouldering")
+    }
+
+    @Test
+    fun itsOwnNameDoesNotStandInItsWayButAnotherMovementsDoes() = runTest {
+        val shelf = shelf()
+        shelf.create(landmine)
+        shelf.create(landmine.copy(name = "Sandbag toss"))
+
+        assertThat(shelf.update("own_1", landmine.copy(name = "landmine PRESS"))?.name)
+            .isEqualTo("landmine PRESS")
+        assertThat(shelf.update("own_1", landmine.copy(name = "Sandbag toss"))).isNull()
+        assertThat(shelf.update("own_1", landmine.copy(name = testCatalog.all.first().name))).isNull()
+        assertThat(shelf["own_1"]?.name).isEqualTo("landmine PRESS")
+    }
+
+    // The sets already written, and anything logged, are in the shape it was
+    // made with, so that answer stays once a workout has it.
+    @Test
+    fun howASetIsCountedCanChangeOnlyWhileNoWorkoutHasIt() = runTest {
+        val shelf = shelf()
+        shelf.create(landmine)
+        assertThat(shelf.isInWorkouts("own_1")).isFalse()
+
+        assertThat(shelf.update("own_1", landmine.copy(measure = ExerciseMeasure.REPS))?.measure)
+            .isEqualTo(ExerciseMeasure.REPS)
+
+        inWorkouts["own_1"] = 2
+        assertThat(shelf.isInWorkouts("own_1")).isTrue()
+        assertThat(shelf.update("own_1", landmine.copy(measure = ExerciseMeasure.DURATION))).isNull()
+        assertThat(shelf["own_1"]?.measure).isEqualTo(ExerciseMeasure.REPS)
+        // Everything else still changes.
+        assertThat(shelf.update("own_1", landmine.copy(name = "Sandbag carry", measure = ExerciseMeasure.REPS)))
+            .isNotNull()
+    }
+
+    @Test
+    fun aDeletedMovementOrAnUnfinishedFormChangesNothing() = runTest {
+        val shelf = shelf()
+        shelf.create(landmine)
+
+        assertThat(shelf.update("own_1", landmine.copy(equipment = null))).isNull()
+        assertThat(shelf.update("barbell_squat", landmine)).isNull()
+        shelf.delete("own_1")
+        assertThat(shelf.update("own_1", landmine.copy(name = "Sandbag shouldering"))).isNull()
+
+        assertThat(shelf["own_1"]?.name).isEqualTo("Landmine press")
+        assertThat(renamed).isEmpty()
     }
 
     @Test

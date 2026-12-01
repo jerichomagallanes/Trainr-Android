@@ -124,7 +124,8 @@ class ExercisePickerViewModel @Inject constructor(
         if (state.hasLoaded) publish()
     }
 
-    // One of theirs has been deleted, so it is no longer there to tick.
+    // One of theirs has been deleted, so it is no longer there to tick, or
+    // changed, so it is listed as it now is.
     fun refresh() {
         val state = _uiState.value
         val offered = (catalog.own + catalog.all).map { it.key }.toSet()

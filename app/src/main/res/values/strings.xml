@@ -886,6 +886,7 @@
     <string name="own_measure_time">Time</string>
     <string name="own_create">Create exercise</string>
     <string name="own_save">Save changes</string>
+    <string name="own_measure_locked">It\'s in your workouts, so this stays as it is. To count it another way, create a new exercise.</string>
     <string name="own_no_how_to">This one\'s yours, so there\'s no how-to or video for it.</string>
     <string name="own_edit">Edit exercise</string>
     <string name="own_delete">Delete exercise</string>

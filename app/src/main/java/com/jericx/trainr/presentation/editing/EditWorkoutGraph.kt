@@ -105,6 +105,16 @@ fun NavGraphBuilder.editWorkoutGraph(navController: NavHostController) {
                     picker.refresh()
                 }
             }
+            // Changed on its page: the list shows it under its new name.
+            val edited by entry.savedStateHandle
+                .getStateFlow(Screen.OwnExercise.RESULT_EDITED, false)
+                .collectAsStateWithLifecycle()
+            LaunchedEffect(edited) {
+                if (edited) {
+                    entry.savedStateHandle[Screen.OwnExercise.RESULT_EDITED] = false
+                    picker.refresh()
+                }
+            }
 
             LaunchedEffect(picker) {
                 val draft = editor.uiState.value.draft
@@ -182,6 +192,19 @@ fun NavGraphBuilder.editWorkoutGraph(navController: NavHostController) {
                     navController.popBackStack()
                 }
             }
+            // Back from changing it: the page reads it again, and tells the
+            // page under it, which may be listing it.
+            val edited by entry.savedStateHandle
+                .getStateFlow(Screen.OwnExercise.RESULT_EDITED, false)
+                .collectAsStateWithLifecycle()
+            LaunchedEffect(edited) {
+                if (edited) {
+                    entry.savedStateHandle[Screen.OwnExercise.RESULT_EDITED] = false
+                    detail.refresh()
+                    navController.previousBackStackEntry?.savedStateHandle
+                        ?.set(Screen.OwnExercise.RESULT_EDITED, true)
+                }
+            }
 
             ExerciseDetailScreen(
                 state = state,
@@ -198,6 +221,9 @@ fun NavGraphBuilder.editWorkoutGraph(navController: NavHostController) {
                     }
                     navController.backToEditor()
                 },
+                onEdit = {
+                    navController.goFrom(entry, Screen.OwnExercise.createRoute(editing = detail.exerciseKey))
+                },
                 onDelete = detail::delete,
                 onBack = { navController.popBackStack() }
             )
@@ -213,6 +239,10 @@ fun NavGraphBuilder.editWorkoutGraph(navController: NavHostController) {
                 navArgument(Screen.OwnExercise.ARG_REPLACING) {
                     type = NavType.IntType
                     defaultValue = Screen.ExercisePicker.NOTHING
+                },
+                navArgument(Screen.OwnExercise.ARG_EDITING) {
+                    type = NavType.StringType
+                    defaultValue = ""
                 }
             )
         ) { entry ->
@@ -235,6 +265,16 @@ fun NavGraphBuilder.editWorkoutGraph(navController: NavHostController) {
                             ?.set(Screen.OwnExercise.RESULT_CREATED, key)
                         navController.popBackStack()
                     }
+                }
+            }
+            // Changed, it is changed in the workout being edited too, which
+            // is about to be saved over what is stored.
+            LaunchedEffect(own) {
+                own.editedEvents.collect { key ->
+                    editor.ownExerciseChanged(key)
+                    navController.previousBackStackEntry?.savedStateHandle
+                        ?.set(Screen.OwnExercise.RESULT_EDITED, true)
+                    navController.popBackStack()
                 }
             }
 

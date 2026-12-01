@@ -2,6 +2,14 @@ package com.jericx.trainr.presentation.editing
 
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
+import com.jericx.trainr.domain.model.WorkoutExercise
+import com.jericx.trainr.domain.model.ExerciseSet
+import com.jericx.trainr.domain.model.ExerciseMeasure
+import com.jericx.trainr.domain.model.Equipment
+import com.jericx.trainr.domain.catalog.MuscleGroup
+import com.jericx.trainr.domain.catalog.OwnExercises
+import com.jericx.trainr.domain.catalog.ExerciseCatalog
+import com.jericx.trainr.domain.catalog.CatalogExercise
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
 import com.jericx.trainr.domain.model.WorkoutDay
 import com.jericx.trainr.domain.model.WorkoutStatus
@@ -255,5 +263,82 @@ class WorkoutEditorViewModelTest {
 
     private companion object {
         const val DAY = 86_400_000L
+    }
+
+    // MARK: one of the client's own, changed from its page
+
+    private val sandbag = OwnExercises.entry(
+        "own_sandbag", "Sandbag toss", Equipment.OTHER, MuscleGroup.GLUTES, ExerciseMeasure.REPS
+    )
+
+    // The shipped catalog with the client's own beside it, as the page that
+    // changes one would leave it.
+    private class OwnBeside(var entry: CatalogExercise) : ExerciseCatalog {
+        override val all = testCatalog.all
+        override val own get() = listOf(entry)
+        override fun get(key: String) = testCatalog[key] ?: entry.takeIf { it.key == key }
+    }
+
+    private fun editorWith(catalog: ExerciseCatalog, day: WorkoutDay = push): WorkoutEditorViewModel {
+        coEvery { workouts.getWorkoutDay(day.id) } returns day
+        val week = plan.copy(workoutDays = listOf(gone, day, finished))
+        coEvery { workouts.getLatestWeeklyWorkoutPlan(1) } returns week
+        every { workouts.getWeeklyWorkoutPlans(1) } returns flowOf(listOf(week))
+        return WorkoutEditorViewModel(
+            SavedStateHandle(
+                mapOf(Screen.EditWorkout.ARG_DAY_ID to day.id, Screen.EditWorkout.ARG_DAY_NUMBER to day.dayNumber)
+            ),
+            workouts,
+            adjustments,
+            catalog,
+            WallClock { now }
+        )
+    }
+
+    // The workout is about to be saved over what is stored, so it takes the
+    // new name or it would write the old one back. A rename made on another
+    // page is not a change to this workout to ask about on leaving.
+    @Test
+    fun aRenamedMovementTakesItsNewNameWithoutCountingAsAChange() = runTest {
+        val stored = push.copy(
+            exercises = push.exercises + WorkoutExercise(
+                id = 3, exerciseKey = sandbag.key, name = sandbag.name, measure = ExerciseMeasure.REPS,
+                sets = listOf(ExerciseSet(id = 30, setNumber = 1, targetReps = 10)), sortOrder = 3
+            )
+        )
+        val catalog = OwnBeside(sandbag)
+        val editor = editorWith(catalog, stored)
+        advanceUntilIdle()
+
+        catalog.entry = sandbag.copy(name = "Sandbag throw")
+        editor.ownExerciseChanged(sandbag.key)
+        advanceUntilIdle()
+
+        val names = editor.uiState.value.draft.exercises.map { it.exercise.name }
+        assertThat(names).contains("Sandbag throw")
+        assertThat(names).doesNotContain("Sandbag toss")
+        assertThat(editor.uiState.value.hasChanges).isFalse()
+    }
+
+    // Counted another way, one this edit has just added is made again the way
+    // adding it would make it, as many sets as it had.
+    @Test
+    fun oneJustAddedAndCountedAnotherWayIsMadeAgainWithItsSets() = runTest {
+        val catalog = OwnBeside(sandbag)
+        val editor = editorWith(catalog)
+        advanceUntilIdle()
+        editor.add(listOf(sandbag.key))
+        advanceUntilIdle()
+        val added = editor.uiState.value.draft.exercises.single { it.exercise.exerciseKey == sandbag.key }
+        editor.addSet(added.key)
+
+        catalog.entry = sandbag.copy(measure = ExerciseMeasure.DURATION)
+        editor.ownExerciseChanged(sandbag.key)
+        advanceUntilIdle()
+
+        val timed = editor.uiState.value.draft.exercises.single { it.exercise.exerciseKey == sandbag.key }.exercise
+        assertThat(timed.measure).isEqualTo(ExerciseMeasure.DURATION)
+        assertThat(timed.sets).hasSize(added.exercise.sets.size + 1)
+        assertThat(timed.sets.all { it.targetReps == null }).isTrue()
     }
 }

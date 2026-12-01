@@ -1,5 +1,6 @@
 package com.jericx.trainr.domain.editing
 
+import com.jericx.trainr.domain.catalog.CatalogExercise
 import com.jericx.trainr.domain.model.ExerciseMeasure
 import com.jericx.trainr.domain.model.ExerciseSet
 import com.jericx.trainr.domain.model.WorkoutDay
@@ -211,6 +212,34 @@ data class WorkoutDraft(
                 exercises = edited
             )
     }
+
+    // One of the client's own movements, changed from its page, as this draft
+    // should now hold it: under its new name wherever it stands and, where how
+    // a set of it is counted changed and nothing of it is logged, with sets
+    // made again for the new answer. It keeps its place, its superset and its
+    // rest. What a set should ask for comes from the client's history, so the
+    // new sets are the caller's to make; null keeps the old ones.
+    fun refreshedFrom(entry: CatalogExercise, rebuilt: (WorkoutExercise) -> WorkoutExercise?): WorkoutDraft =
+        copy(
+            exercises = exercises.map { draft ->
+                val exercise = draft.exercise
+                if (exercise.exerciseKey != entry.key) return@map draft
+                val renamed = exercise.copy(name = entry.name)
+                if (exercise.measure == entry.measure || draft.isLocked) return@map draft.copy(exercise = renamed)
+                val fresh = rebuilt(renamed) ?: return@map draft.copy(exercise = renamed)
+                draft.copy(
+                    exercise = fresh.copy(
+                        id = exercise.id,
+                        name = entry.name,
+                        sortOrder = exercise.sortOrder,
+                        supersetGroup = exercise.supersetGroup,
+                        restTime = exercise.restTime,
+                        pinnedReps = null
+                    ),
+                    repsWereTyped = false
+                )
+            }
+        )
 
     private fun changing(key: Int, change: (DraftExercise) -> DraftExercise): WorkoutDraft =
         copy(exercises = exercises.map { if (it.key == key) change(it) else it })

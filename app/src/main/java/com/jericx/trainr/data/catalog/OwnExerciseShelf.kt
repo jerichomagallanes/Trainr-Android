@@ -22,6 +22,9 @@ class OwnExerciseShelf(
     private val shipped: ExerciseCatalog,
     private val dao: UserDao,
     private val clock: WallClock,
+    // A change is written to two tables, and half of it would leave a
+    // movement called one thing on its page and another in the workouts.
+    private val inTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
     private val newKey: () -> String = {
         OwnExercises.KEY_PREFIX + UUID.randomUUID().toString().replace("-", "")
     }
@@ -69,6 +72,30 @@ class OwnExerciseShelf(
         read()
         return entry
     }
+
+    override suspend fun update(key: String, form: OwnExerciseForm): CatalogExercise? {
+        val current = shelf().listed.firstOrNull { it.key == key } ?: return null
+        val entry = form.entry(key) ?: return null
+        if (nameIsTaken(entry.name, except = key)) return null
+        if (entry.measure != current.measure && isInWorkouts(key)) return null
+        var written = false
+        inTransaction {
+            written = dao.updateCustomExercise(
+                key = key,
+                name = entry.name,
+                equipment = entry.equipment.name,
+                primaryMuscle = entry.primary.name,
+                measure = entry.measure.name
+            ) > 0
+            // Every workout that has it, logged or not: it is the same
+            // movement, under the name the client now gives it.
+            if (written) dao.renameWorkoutExercises(key, entry.name)
+        }
+        read()
+        return entry.takeIf { written }
+    }
+
+    override suspend fun isInWorkouts(key: String): Boolean = dao.countWorkoutExercisesWith(key) > 0
 
     override suspend fun delete(key: String) {
         dao.retireCustomExercise(key, clock.nowMillis())

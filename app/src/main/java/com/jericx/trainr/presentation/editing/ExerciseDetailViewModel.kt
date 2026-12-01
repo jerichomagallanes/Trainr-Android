@@ -39,9 +39,10 @@ data class ChartPoint(val dateMillis: Long, val value: Float)
 
 data class ExerciseDetailUiState(
     val hasLoaded: Boolean = false,
-    // One the client made: there is no technique to show for it, and it is
-    // theirs to delete.
+    // One the client made: there is no technique to show for it.
     val isOwn: Boolean = false,
+    // One of theirs still on their list, so still theirs to change or delete.
+    val canChange: Boolean = false,
     val name: String = "",
     val equipment: Equipment = Equipment.NONE,
     val measure: ExerciseMeasure = ExerciseMeasure.REPS,
@@ -74,31 +75,40 @@ class ExerciseDetailViewModel @Inject constructor(
     val uiState: StateFlow<ExerciseDetailUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            val user = userRepository.getCurrentUser()
-            val movement = catalog[exerciseKey]
-            val sessions = user?.let { userRepository.getExerciseSessions(it.id, exerciseKey) }.orEmpty()
-            _uiState.value = ExerciseDetailUiState(
-                hasLoaded = true,
-                isOwn = movement?.isOwn == true,
-                name = movement?.name.orEmpty(),
-                equipment = movement?.equipment ?: Equipment.NONE,
-                measure = movement?.measure ?: ExerciseMeasure.REPS,
-                primary = movement?.primary,
-                secondary = movement?.secondary.orEmpty(),
-                summary = movement?.summary.orEmpty(),
-                steps = movement?.steps.orEmpty(),
-                videoUrl = ExerciseVideoCatalog.urlFor(exerciseKey),
-                cautions = movement?.let { InjuryGuard.cautionsFor(it, user?.injuries.orEmpty()) }
-                    .orEmpty(),
-                units = user?.weightUnits ?: UnitSystem.Default,
-                sessions = sessions.map { it.listed() },
-                records = ExerciseRecords.from(sessions),
-                chart = sessions.bestPerSession().map { (session, best) ->
-                    ChartPoint(session.dateMillis(), best)
-                }
-            )
-        }
+        viewModelScope.launch { load() }
+    }
+
+    // Read again after one of theirs was changed, so the page shows it as it
+    // now is.
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val user = userRepository.getCurrentUser()
+        val movement = catalog[exerciseKey]
+        val sessions = user?.let { userRepository.getExerciseSessions(it.id, exerciseKey) }.orEmpty()
+        _uiState.value = ExerciseDetailUiState(
+            hasLoaded = true,
+            isOwn = movement?.isOwn == true,
+            canChange = movement?.isOwn == true && catalog.own.any { it.key == exerciseKey },
+            name = movement?.name.orEmpty(),
+            equipment = movement?.equipment ?: Equipment.NONE,
+            measure = movement?.measure ?: ExerciseMeasure.REPS,
+            primary = movement?.primary,
+            secondary = movement?.secondary.orEmpty(),
+            summary = movement?.summary.orEmpty(),
+            steps = movement?.steps.orEmpty(),
+            videoUrl = ExerciseVideoCatalog.urlFor(exerciseKey),
+            cautions = movement?.let { InjuryGuard.cautionsFor(it, user?.injuries.orEmpty()) }
+                .orEmpty(),
+            units = user?.weightUnits ?: UnitSystem.Default,
+            sessions = sessions.map { it.listed() },
+            records = ExerciseRecords.from(sessions),
+            chart = sessions.bestPerSession().map { (session, best) ->
+                ChartPoint(session.dateMillis(), best)
+            }
+        )
     }
 
     // A channel, not state: the screen leaves once.
@@ -106,7 +116,7 @@ class ExerciseDetailViewModel @Inject constructor(
     val deletedEvents = deleted.receiveAsFlow()
 
     fun delete() {
-        if (!_uiState.value.isOwn) return
+        if (!_uiState.value.canChange) return
         viewModelScope.launch {
             ownExercises.delete(exerciseKey)
             deleted.send(Unit)

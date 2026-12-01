@@ -183,6 +183,35 @@ class WorkoutEditorViewModel @Inject constructor(
         }
     }
 
+    // One of their own was changed from its page. The workout is about to be
+    // saved over what is stored, so it takes the new name, or it would write
+    // the old one back. How a set of it is counted can only have changed for
+    // one no saved workout has, which here is one this edit has just added:
+    // its sets are made again the way adding it would make them, as many as
+    // it had. What was loaded takes the new name too, because a rename made
+    // on another page is not a change to this workout to ask about on leaving.
+    fun ownExerciseChanged(exerciseKey: String) {
+        val entry = catalog[exerciseKey] ?: return
+        val profile = user ?: return
+        original = original.refreshedFrom(entry) { null }
+        viewModelScope.launch {
+            val weeks = history.await()
+            val now = wallClock.nowMillis()
+            edit { draft ->
+                draft.refreshedFrom(entry) { stale ->
+                    prefill.exerciseFor(
+                        key = exerciseKey,
+                        user = profile,
+                        history = weeks,
+                        nowMillis = now,
+                        sets = stale.sets.size,
+                        restSeconds = stale.restTime
+                    )
+                }
+            }
+        }
+    }
+
     fun remove(draftKey: Int) = edit { it.removing(draftKey) }
 
     fun move(from: Int, to: Int) = edit { it.moving(from, to) }

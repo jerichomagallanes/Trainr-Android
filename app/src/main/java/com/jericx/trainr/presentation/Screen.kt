@@ -208,9 +208,12 @@ sealed class Screen(val route: String) {
             offer: Boolean = false
         ) = "exercise_detail/$exerciseKey?replacing=$replacing&offer=$offer"
     }
-    data object OwnExercise : Screen("own_exercise?name={name}&replacing={replacing}") {
+    data object OwnExercise : Screen("own_exercise?name={name}&replacing={replacing}&editing={editing}") {
         const val ARG_NAME = "name"
         const val ARG_REPLACING = "replacing"
+
+        // The key of one of theirs to change, rather than a new one to make.
+        const val ARG_EDITING = "editing"
 
         // What the picker hands back to itself once a movement has been made.
         const val RESULT_CREATED = "createdExercise"
@@ -219,8 +222,16 @@ sealed class Screen(val route: String) {
         // page was opened from stops offering it.
         const val RESULT_DELETED = "deletedExercise"
 
+        // Set when one of theirs was changed, so the pages under the form show
+        // it as it now is.
+        const val RESULT_EDITED = "editedExercise"
+
         // What was typed in the search is most often the name they wanted.
-        fun createRoute(name: String = "", replacing: Int = ExercisePicker.NOTHING) =
-            "own_exercise?name=${android.net.Uri.encode(name)}&replacing=$replacing"
+        fun createRoute(
+            name: String = "",
+            replacing: Int = ExercisePicker.NOTHING,
+            editing: String = ""
+        ) = "own_exercise?name=${android.net.Uri.encode(name)}&replacing=$replacing" +
+            "&editing=${android.net.Uri.encode(editing)}"
     }
 }
