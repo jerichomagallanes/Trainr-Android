@@ -107,7 +107,7 @@ class RoutineDetailScreenTest {
             .isTrue()
         show()
 
-        composeTestRule.onNodeWithText(string(R.string.start_timer)).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Start timer").assertDoesNotExist()
     }
 
     @Test
@@ -551,11 +551,11 @@ class RoutineDetailScreenTest {
             R.string.discard_workout,
             R.string.adjust_today,
             R.string.add_set,
-            R.string.undo_adjustment,
-            R.string.start_timer
+            R.string.undo_adjustment
         ).forEach {
             composeTestRule.onNodeWithText(string(it)).assertDoesNotExist()
         }
+        composeTestRule.onNodeWithText("Start timer").assertDoesNotExist()
         listOf(
             string(R.string.set_complete),
             string(R.string.delete_set),

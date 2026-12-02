@@ -77,8 +77,8 @@ class ExerciseCardTest {
     fun thereIsNoTickForTheWholeMovementAndNoTimerToStart() {
         setCard()
 
-        composeTestRule.onNodeWithContentDescription(string(R.string.exercise_complete)).assertDoesNotExist()
-        composeTestRule.onNodeWithText(string(R.string.start_timer)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Exercise complete").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Start timer").assertDoesNotExist()
     }
 
     // What it trains, how it is done and its video are on its own page.
