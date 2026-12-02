@@ -24,16 +24,10 @@ import com.jericx.trainr.domain.unstuck.ChangeKind
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.UndoResult
 import com.jericx.trainr.domain.unstuck.SessionOutcome
-import com.jericx.trainr.presentation.workout.model.ExerciseTimerUi
 import com.jericx.trainr.presentation.workout.model.RestTimerUi
 import com.jericx.trainr.presentation.workout.model.SessionClockUi
-import com.jericx.trainr.presentation.workout.model.ExerciseUi
-import com.jericx.trainr.presentation.workout.model.ExpandedTutorialUi
 import com.jericx.trainr.presentation.workout.model.AdjustedBannerUi
 import com.jericx.trainr.presentation.workout.model.RoutineUi
-import com.jericx.trainr.presentation.workout.model.derivedEquipment
-import com.jericx.trainr.presentation.workout.model.measuredSet
-import com.jericx.trainr.presentation.workout.model.remainingMinutes
 import com.jericx.trainr.presentation.workout.model.visibleExercises
 import com.jericx.trainr.presentation.workout.model.toRoutineUi
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
@@ -58,18 +52,12 @@ import kotlinx.coroutines.launch
 
 data class RoutineDetailUiState(
     val routine: RoutineUi,
-    val equipment: List<String>,
-    val dateMillis: Long,
-    val timer: ExerciseTimerUi? = null,
-    // The pause after a ticked set. Its own state because it is its own thing:
-    // nobody starts it, and it never writes anything.
+    // The pause after a ticked set: the only countdown a workout has. Nobody
+    // starts it, and it never writes anything.
     val rest: RestTimerUi? = null,
     // How long the session has taken so far, or took. Null before anything is
     // done, and on a record of a day nobody finished.
     val session: SessionClockUi? = null,
-    // One at a time: each player is a WebView that lives as long as its section is open.
-    val expandedVideo: ExpandedTutorialUi? = null,
-    val expandedHowTo: ExpandedTutorialUi? = null,
     val dayNumber: Int = 1,
     val weekNumber: Int = 1,
     val completesTheWeek: Boolean = false,
@@ -79,7 +67,9 @@ data class RoutineDetailUiState(
     // and the completion guard must not read the load as finishing the day.
     val isLoaded: Boolean = true,
     val outcome: SessionOutcome? = null,
-    val isConfirmingFinishEarly: Boolean = false,
+    // Finish was pressed with sets still unticked, and the screen is asking
+    // what to do with them.
+    val isConfirmingFinish: Boolean = false,
     val saveFailed: Boolean = false,
     val activeAdjustment: AppliedAdjustment? = null,
     val adjustedBanner: AdjustedBannerUi? = null,
@@ -88,14 +78,22 @@ data class RoutineDetailUiState(
     val scrollToPosition: Int? = null,
     val undoKeptSets: Int? = null,
     // A day in a week that is over is a record: nothing on it may be written.
-    val isReadOnly: Boolean = false,
-    // The same estimate the plan card and the time presets use; null only
-    // without a profile to estimate for, when the header sums the cards.
-    val totalMinutes: Int? = null
+    val isReadOnly: Boolean = false
 ) {
     val hasRemainingWork: Boolean
         get() = !isReadOnly && outcome?.finishKind != FinishKind.FULL &&
             routine.hasUnperformedWork
+
+    val isFinishedEarly: Boolean get() = outcome?.finishKind == FinishKind.PARTIAL
+
+    // Finishing is for a day still open: one with every set ticked has already
+    // finished itself.
+    val canFinish: Boolean get() = isLoaded && !isReadOnly && !routine.isComplete
+
+    // Saving only what was ticked is offered even with nothing ticked: stopping
+    // for today because something hurts saves the day as it stands, skipped
+    // sets and all. A day already saved that way has nothing more to save.
+    val canSaveTicked: Boolean get() = !isFinishedEarly
 }
 
 data class SessionSavedEvent(
@@ -129,8 +127,6 @@ class RoutineDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         RoutineDetailUiState(
             routine = RoutineUi(title = "", exercises = emptyList()),
-            equipment = emptyList(),
-            dateMillis = 0L,
             dayNumber = requestedDayNumber,
             isLoaded = false
         )
@@ -142,15 +138,16 @@ class RoutineDetailViewModel @Inject constructor(
     private val _savedEvents = Channel<SessionSavedEvent>(Channel.BUFFERED)
     val savedEvents: Flow<SessionSavedEvent> = _savedEvents.receiveAsFlow()
 
-    // The end of a countdown is the only thing the screen has to announce, and
-    // a screen that was away for it has nothing to catch up on.
-    private val _timerFinished = MutableSharedFlow<Unit>()
-    val timerFinished: SharedFlow<Unit> = _timerFinished.asSharedFlow()
-
+    // The end of a rest is the only thing the screen has to announce, and a
+    // screen that was away for it has nothing to catch up on.
     private val _restFinished = MutableSharedFlow<Unit>()
     val restFinished: SharedFlow<Unit> = _restFinished.asSharedFlow()
 
-    private var tickJob: Job? = null
+    // A movement's own page, by its catalog key: tapping its name, choosing how
+    // to perform it, or a note asking how it is done all open it.
+    private val _exerciseRequests = Channel<String>(Channel.BUFFERED)
+    val exerciseRequests: Flow<String> = _exerciseRequests.receiveAsFlow()
+
     private var restJob: Job? = null
     private var finishJob: Job? = null
 
@@ -167,10 +164,10 @@ class RoutineDetailViewModel @Inject constructor(
         refresh()
     }
 
-    // Re-reads the stored day without losing what the screen is doing: the
-    // timer, the open tutorial and the scroll request all survive. The date is
-    // read again with it, so a screen left open past the end of its week stops
-    // being writable rather than keeping the answer it loaded with.
+    // Re-reads the stored day without losing what the screen is doing: the rest
+    // and the scroll request survive. The date is read again with it, so a
+    // screen left open past the end of its week stops being writable rather
+    // than keeping the answer it loaded with.
     fun refresh() {
         viewModelScope.launch { read() }
     }
@@ -212,21 +209,14 @@ class RoutineDetailViewModel @Inject constructor(
         val weekStart = plan.weekStartDate()
 
         val routine = day.toRoutineUi(previousByKey, catalog, user?.injuries.orEmpty(), user)
-        val timer = survivingTimer(routine)
         val rest = survivingRest(routine)
         val readOnly = WorkoutWeek.hasEnded(weekStart, wallClock.nowMillis())
         _uiState.update {
             it.copy(
                 unitSystem = units,
                 routine = routine,
-                timer = timer,
                 rest = rest,
                 session = sessionOf(day, readOnly),
-                expandedVideo = surviving(it.expandedVideo, routine),
-                expandedHowTo = surviving(it.expandedHowTo, routine),
-                equipment = day.derivedEquipment(catalog),
-                totalMinutes = user?.let { profile -> day.remainingMinutes(profile, catalog) },
-                dateMillis = WorkoutWeek.dateOfDay(weekStart, day.dayNumber),
                 dayNumber = index + 1,
                 weekNumber = plan.weekNumber,
                 completesTheWeek = completesTheWeek(plan.workoutDays, index + 1),
@@ -259,21 +249,12 @@ class RoutineDetailViewModel @Inject constructor(
         _uiState.update { it.copy(showAdjustSheet = false, isPickingExercise = false) }
     }
 
-    // "Show me how" is the existing tutorial on the card, not a new screen.
+    // "Show me how" is the movement's own page, the one its name opens.
     fun showHowTo(position: Int) {
         val exercise = _uiState.value.routine.exercises
             .firstOrNull { it.position == position } ?: return
-        val hasSteps = exercise.steps.isNotEmpty()
-        val opened = ExpandedTutorialUi(position, exercise.exerciseId)
-        _uiState.update {
-            it.copy(
-                showAdjustSheet = false,
-                isPickingExercise = false,
-                expandedHowTo = if (hasSteps) opened else it.expandedHowTo,
-                expandedVideo = if (hasSteps) it.expandedVideo else opened,
-                scrollToPosition = position
-            )
-        }
+        _uiState.update { it.copy(showAdjustSheet = false, isPickingExercise = false) }
+        if (exercise.exerciseKey.isNotBlank()) _exerciseRequests.trySend(exercise.exerciseKey)
     }
 
     // The key, not the position: a replaced exercise is a new row whose place
@@ -332,38 +313,16 @@ class RoutineDetailViewModel @Inject constructor(
         exercises.firstOrNull { it.exerciseKey == catalogKey }?.name
             ?: catalog[catalogKey]?.name.orEmpty()
 
-    fun toggleExercise(position: Int) {
-        if (isReadOnly) return
-        reopen()
-        val routine = _uiState.value.routine.toggleCompleted(position)
-        val nowCompleted = routine.exercises.any { it.position == position && it.isCompleted }
-
-        _uiState.update { it.copy(routine = routine) }
-        if (nowCompleted) {
-            clearTimerOf(position)
-            beginSession()
-        } else {
-            endSessionIfNothingIsDone()
-        }
-        persistExerciseCompleted(position, nowCompleted)
-    }
-
+    // A timed set is ticked like any other: it is done, and its rest begins.
     fun updateSet(position: Int, set: ExerciseSet) {
         if (isReadOnly) return
         val wasTicked = tickOf(position, set.setNumber)
-        val ticking = set.isCompleted && wasTicked == false
-        write(position, if (ticking) set.withTheTimeItWasHeldFor(position) else set, wasTicked)
-    }
-
-    private fun write(position: Int, set: ExerciseSet, wasTicked: Boolean?) {
         val was = completionOf(position)
         if (set.isCompleted != wasTicked) reopen()
         _uiState.update { it.copy(routine = it.routine.updateSet(position, set)) }
         reconcileCompletion(position, was)
         when {
             set.isCompleted && wasTicked == false -> {
-                // Ticking the set being held is the end of the hold.
-                clearTimerOf(position, set.setNumber)
                 beginSession()
                 restAfter(position, set.setNumber)
             }
@@ -426,13 +385,27 @@ class RoutineDetailViewModel @Inject constructor(
         }
     }
 
+    // The rest chosen here is the one the editor writes: the stored exercise's
+    // own, which then stands in place of the rest the plan worked out.
+    fun setRest(position: Int, seconds: Int) {
+        if (isReadOnly) return
+        _uiState.update { it.copy(routine = it.routine.withRest(position, seconds)) }
+        val day = storedDay ?: return
+        val storedIndex = storedIndexAt(position)
+        val exercise = storedExerciseAt(position)?.copy(restTime = seconds) ?: return
+        storedDay = day.copy(
+            exercises = day.exercises.mapIndexed { index, e -> if (index == storedIndex) exercise else e }
+        )
+        viewModelScope.launch { userRepository.updateWorkoutExercise(exercise, day.id) }
+    }
+
+    // Logs every unticked set at its prescription and saves the whole day.
     fun completeRoutine() {
         if (isReadOnly) return
-        cancelTick()
         cancelRest()
         reopen()
         beginSession()
-        _uiState.update { it.copy(routine = it.routine.completeAll(), timer = null) }
+        _uiState.update { it.copy(routine = it.routine.completeAll(), isConfirmingFinish = false) }
 
         val day = storedDay ?: return
         val completed = day.copy(
@@ -458,22 +431,23 @@ class RoutineDetailViewModel @Inject constructor(
         }
     }
 
-    fun askToFinishEarly() {
-        if (isReadOnly) return
-        _uiState.update { it.copy(isConfirmingFinishEarly = true, saveFailed = false) }
+    // Finish asks only while there is something to ask about: with every set
+    // ticked the day has finished itself.
+    fun askToFinish() {
+        if (!_uiState.value.canFinish) return
+        _uiState.update { it.copy(isConfirmingFinish = true, saveFailed = false) }
     }
 
     fun keepTraining() {
-        _uiState.update { it.copy(isConfirmingFinishEarly = false, saveFailed = false) }
+        _uiState.update { it.copy(isConfirmingFinish = false, saveFailed = false) }
     }
 
     // Saves what was logged and nothing more: no set is filled and no exercise
     // is ticked, so the record reads back as the work actually done.
     fun finishEarly() {
         if (isReadOnly || finishJob?.isActive == true) return
-        cancelTick()
         cancelRest()
-        _uiState.update { it.copy(timer = null) }
+        _uiState.update { it.copy(isConfirmingFinish = false) }
 
         val day = storedDay ?: return
         finishJob = viewModelScope.launch {
@@ -503,9 +477,7 @@ class RoutineDetailViewModel @Inject constructor(
             }
 
             storedDay = finished
-            _uiState.update {
-                it.copy(outcome = outcome, isConfirmingFinishEarly = false, saveFailed = false)
-            }
+            _uiState.update { it.copy(outcome = outcome, saveFailed = false) }
             val routine = _uiState.value.routine
             _savedEvents.send(
                 SessionSavedEvent(
@@ -518,16 +490,13 @@ class RoutineDetailViewModel @Inject constructor(
         }
     }
 
-    fun retryFinishEarly() = finishEarly()
-
     // Clears the ticks and the logged numbers; the prescribed targets were
     // never overwritten, so they need no restoring.
     fun clearProgress() {
         if (isReadOnly) return
-        cancelTick()
         cancelRest()
         reopen(anyOutcome = true)
-        _uiState.update { it.copy(routine = it.routine.clearProgress(), timer = null) }
+        _uiState.update { it.copy(routine = it.routine.clearProgress()) }
 
         val day = storedDay ?: return
         // Starting over is not having started: the session clock goes with the ticks.
@@ -542,81 +511,6 @@ class RoutineDetailViewModel @Inject constructor(
             persistDayStatus()
             if (adjustmentRepository.withdrawUndoneSubstitutes(day.id) > 0) read()
         }
-    }
-
-    // One timer at a time: starting an exercise replaces whatever was running.
-    //
-    // A timer times one hold: the next set of a movement measured in time. A
-    // set that says how long is counted down for as long as it asks; one that
-    // does not is counted up until it is stopped, and what it was held for is
-    // what gets logged. A movement counted in reps has nothing to time. The
-    // pause between its sets is the rest's to count, and a second clock
-    // running over the same minutes would only be one more thing to read.
-    fun startTimer(exercise: ExerciseUi) {
-        if (isReadOnly) return
-        val hold = exercise.measuredSet ?: return
-        val seconds = hold.targetSeconds?.takeIf { it > 0 }
-        cancelTick()
-        // Starting a movement's own countdown is starting the movement, and
-        // the rest before it is over.
-        cancelRest()
-        beginSession()
-        val now = clock.elapsedMillis()
-        val timer = if (seconds == null) {
-            ExerciseTimerUi.countingUp(exercise.position, exercise.exerciseId, hold.setNumber, now)
-        } else {
-            ExerciseTimerUi.running(
-                position = exercise.position,
-                exerciseId = exercise.exerciseId,
-                setNumber = hold.setNumber,
-                totalSeconds = seconds,
-                nowMillis = now
-            )
-        }
-        _uiState.update { it.copy(timer = timer) }
-        ring(timer)
-        tickJob = viewModelScope.launch { tick() }
-    }
-
-    fun pauseTimer() {
-        cancelTick()
-        _uiState.update { state -> state.copy(timer = state.timer?.paused(clock.elapsedMillis())) }
-    }
-
-    fun resumeTimer() {
-        val timer = _uiState.value.timer ?: return
-        if (timer.isFinished) return
-
-        cancelTick()
-        val resumed = timer.resumed(clock.elapsedMillis())
-        _uiState.update { state -> state.copy(timer = resumed) }
-        ring(resumed)
-        tickJob = viewModelScope.launch { tick() }
-    }
-
-    // Stopping a countdown is giving it up: nothing was measured to its end.
-    // Stopping a hold that was being counted up is the measurement itself, so
-    // what it was held for is written to its set.
-    fun stopTimer() {
-        cancelTick()
-        logTheOpenHold()
-        _uiState.update { it.copy(timer = null) }
-        endSessionIfNothingIsDone()
-    }
-
-    private fun logTheOpenHold() {
-        val timer = _uiState.value.timer?.takeIf { it.countsUp } ?: return
-        val held = timer.elapsed(clock.elapsedMillis())
-        if (held <= 0) return
-        _uiState.update {
-            it.copy(routine = it.routine.logMeasuredSeconds(timer.position, timer.setNumber, held))
-        }
-        viewModelScope.launch { persistFilledSets(listOf(timer.position)) }
-    }
-
-    fun resetTimer() {
-        cancelTick()
-        _uiState.update { state -> state.copy(timer = state.timer?.reset()) }
     }
 
     // Nobody presses start on a rest: ticking a set is saying it is over, so
@@ -656,10 +550,21 @@ class RoutineDetailViewModel @Inject constructor(
 
     fun skipRest() = cancelRest()
 
-    fun extendRest() {
-        val extended = _uiState.value.rest?.extended(REST_STEP_SECONDS, clock.elapsedMillis()) ?: return
-        _uiState.update { it.copy(rest = extended) }
-        timerAlarm.setFor(Countdown.REST, extended.endsAtMillis)
+    fun extendRest() = moveRestEnd(REST_STEP_SECONDS)
+
+    // Taking time off never runs a rest backwards: one shortened to nothing is
+    // over, quietly, as if skipped. Nobody needs telling that a rest they just
+    // ended has ended.
+    fun shortenRest() = moveRestEnd(-REST_STEP_SECONDS)
+
+    private fun moveRestEnd(seconds: Int) {
+        val moved = _uiState.value.rest?.extended(seconds, clock.elapsedMillis()) ?: return
+        if (moved.remainingSeconds <= 0) {
+            cancelRest()
+            return
+        }
+        _uiState.update { it.copy(rest = moved) }
+        timerAlarm.setFor(Countdown.REST, moved.endsAtMillis)
     }
 
     // The alarm goes with the rest it was set for. With no rest running there
@@ -702,69 +607,10 @@ class RoutineDetailViewModel @Inject constructor(
         return null
     }
 
-    // The countdowns belong to this screen, so their alarms leave with it.
+    // The rest belongs to this screen, so its alarm leaves with it.
     override fun onCleared() {
         if (_uiState.value.rest != null) timerAlarm.cancel(Countdown.REST)
-        if (_uiState.value.timer?.isRunning == true) timerAlarm.cancel(Countdown.HOLD)
         super.onCleared()
-    }
-
-    fun toggleVideo(position: Int) {
-        _uiState.update { it.copy(expandedVideo = it.toggled(it.expandedVideo, position)) }
-    }
-
-    // Kept apart from the video: collapsing the section should not also lose
-    // the player someone left open inside it.
-    fun toggleHowTo(position: Int) {
-        _uiState.update { it.copy(expandedHowTo = it.toggled(it.expandedHowTo, position)) }
-    }
-
-    private fun RoutineDetailUiState.toggled(
-        open: ExpandedTutorialUi?,
-        position: Int
-    ): ExpandedTutorialUi? {
-        val exercise = routine.exercises.firstOrNull { it.position == position } ?: return null
-        val opening = ExpandedTutorialUi(position, exercise.exerciseId)
-        return opening.takeIf { it != open }
-    }
-
-    // Whatever stops the count calls its alarm off with it: a hold that is
-    // paused, stopped or replaced is not one the lock screen should end. Only
-    // running out leaves the alarm alone, because that alarm is ringing.
-    private fun cancelTick() {
-        tickJob?.cancel()
-        tickJob = null
-        timerAlarm.cancel(Countdown.HOLD)
-    }
-
-    // The screen stops counting when the phone sleeps, so the end of the hold
-    // is handed to the system as well, for the lock screen to say.
-    private fun ring(timer: ExerciseTimerUi) {
-        timer.endsAtMillis?.let { timerAlarm.setFor(Countdown.HOLD, it) }
-    }
-
-    // Ticking a set while its hold is still being counted up is stopping the
-    // watch: what it read is what was held, unless a time was typed instead.
-    private fun ExerciseSet.withTheTimeItWasHeldFor(position: Int): ExerciseSet {
-        val timer = _uiState.value.timer?.takeIf {
-            it.countsUp && it.position == position && it.setNumber == setNumber
-        }
-        if (timer == null || actualSeconds != null) return this
-        logTheOpenHold()
-        val held = _uiState.value.routine.exercises.firstOrNull { it.position == position }
-            ?.sets?.firstOrNull { it.setNumber == setNumber } ?: return this
-        return copy(actualSeconds = held.actualSeconds, actualOrigin = held.actualOrigin)
-    }
-
-    // Hiding a control must not leave what it controls running. With a set
-    // named, only the countdown of that set goes: a hold under way is not
-    // ended by ticking a set done before it.
-    private fun clearTimerOf(position: Int, setNumber: Int? = null) {
-        val timer = _uiState.value.timer ?: return
-        if (timer.position != position) return
-        if (setNumber != null && timer.setNumber != setNumber) return
-        cancelTick()
-        _uiState.update { it.copy(timer = null) }
     }
 
     // The clock starts with the first thing done and is not restarted by the
@@ -783,7 +629,7 @@ class RoutineDetailViewModel @Inject constructor(
     // Taking back the only thing done is not having started.
     private fun endSessionIfNothingIsDone() {
         val day = storedDay ?: return
-        if (day.startedAt == null || _uiState.value.timer != null) return
+        if (day.startedAt == null) return
         val somethingIsDone = _uiState.value.routine.exercises.any { exercise ->
             exercise.isCompleted || exercise.sets.any { it.isCompleted }
         }
@@ -798,70 +644,6 @@ class RoutineDetailViewModel @Inject constructor(
         val startedAt = day.startedAt ?: return null
         val endedAt = day.completedAt
         return if (endedAt == null && readOnly) null else SessionClockUi(startedAt, endedAt)
-    }
-
-    // Nobody may be shown the form for a movement that has left their session:
-    // an adjustment, or undoing one, can leave another exercise where a
-    // tutorial was opened, and the player may not stay behind on the old one.
-    private fun surviving(open: ExpandedTutorialUi?, routine: RoutineUi): ExpandedTutorialUi? =
-        open?.takeIf { tutorial ->
-            routine.exercises.any {
-                it.position == tutorial.position && it.exerciseId == tutorial.exerciseId
-            }
-        }
-
-    // The timer outlives a reload, but only on its own exercise: an adjustment
-    // can leave a different movement where it was started, and a hold must
-    // never be logged against a set nobody did.
-    private fun survivingTimer(routine: RoutineUi): ExerciseTimerUi? {
-        val timer = _uiState.value.timer ?: return null
-        val standing = routine.exercises.firstOrNull { it.position == timer.position }
-        if (standing?.exerciseId == timer.exerciseId) return timer
-        cancelTick()
-        return null
-    }
-
-    private suspend fun tick() {
-        while (true) {
-            val timer = _uiState.value.timer ?: return
-            val now = clock.elapsedMillis()
-            val advanced = timer.advanced(now)
-
-            if (timer.countsUp) {
-                // Nothing ends an open hold but the person; the count only
-                // gives up on one left running for an hour.
-                _uiState.update { it.copy(timer = if (advanced.hasRunItsCourse) advanced.paused(now) else advanced) }
-                if (advanced.hasRunItsCourse) return
-                delay(TICK_MILLIS)
-                continue
-            }
-
-            if (advanced.remainingSeconds <= 0) {
-                // A phone that slept through the end has been told on its lock
-                // screen: the hold is logged, and nothing rings a second time.
-                val late = timer.endsAtMillis?.let { now - it >= END_HEARD_WITHIN_MILLIS } == true
-                finish(timer, announced = !late)
-                return
-            }
-            _uiState.update { it.copy(timer = advanced) }
-            delay(TICK_MILLIS)
-        }
-    }
-
-    // Running out ends the countdown and says so. It ticks nothing and never
-    // writes a rep or a weight; the one number it may leave is the time it
-    // measured, on a set that is itself a span of time.
-    private suspend fun finish(timer: ExerciseTimerUi, announced: Boolean) {
-        _uiState.update {
-            it.copy(
-                routine = it.routine.logMeasuredSeconds(
-                    timer.position, timer.setNumber, timer.totalSeconds
-                ),
-                timer = timer.finished()
-            )
-        }
-        persistFilledSets(listOf(timer.position))
-        if (announced) _timerFinished.emit(Unit)
     }
 
     private fun completionOf(position: Int): Boolean? =
@@ -888,7 +670,6 @@ class RoutineDetailViewModel @Inject constructor(
     private fun reconcileCompletion(position: Int, was: Boolean?) {
         val now = completionOf(position) ?: return
         if (now == was) return
-        if (now) clearTimerOf(position)
         persistExerciseCompleted(position, now)
     }
 
@@ -980,7 +761,6 @@ class RoutineDetailViewModel @Inject constructor(
         private const val TICK_MILLIS = 1000L
         const val REST_STEP_SECONDS = 15
         private const val END_HEARD_WITHIN_MILLIS = 3_000L
-        private const val FIRST_WEEK = 1
 
         fun sampleState(dayNumber: Int = SampleWorkoutData.DEFAULT_DAY_NUMBER): RoutineDetailUiState {
             val days = SampleWorkoutData.weekOne.workoutDays
@@ -989,8 +769,6 @@ class RoutineDetailViewModel @Inject constructor(
 
             return RoutineDetailUiState(
                 routine = day.toRoutineUi(catalog = SampleWorkoutData.catalog),
-                equipment = day.equipment,
-                dateMillis = SampleWorkoutData.dateOf(day.dayNumber),
                 // "Day 2", not day 3: the design counts workout days, not weekdays.
                 dayNumber = index + 1,
                 weekNumber = SampleWorkoutData.weekOne.weekNumber,

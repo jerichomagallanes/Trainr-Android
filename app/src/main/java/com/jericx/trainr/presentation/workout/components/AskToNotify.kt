@@ -12,9 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 
-// Leave to say a countdown is over on the lock screen, asked for the first
-// time one runs, a rest or a hold: that is the moment the question explains
-// itself. It is asked once. Someone who said no is not asked again every time
+// Leave to say a rest is over on the lock screen, asked for the first time
+// one runs: that is the moment the question explains itself. It is asked once. Someone who said no is not asked again every time
 // they tick a set.
 @Composable
 fun AskToNotifyOnFirstCountdown(isCountingDown: Boolean) {

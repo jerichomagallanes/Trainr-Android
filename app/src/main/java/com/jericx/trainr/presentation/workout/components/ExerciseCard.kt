@@ -1,254 +1,274 @@
 package com.jericx.trainr.presentation.workout.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jericx.trainr.R
+import com.jericx.trainr.domain.model.ExerciseSet
+import com.jericx.trainr.domain.model.UnitSystem
+import com.jericx.trainr.presentation.common.cautionText
 import com.jericx.trainr.presentation.common.theme.Spacing
 import com.jericx.trainr.presentation.common.theme.TrainrTheme
 import com.jericx.trainr.presentation.common.theme.scaledWithText
 import com.jericx.trainr.presentation.common.theme.trainrColors
-import com.jericx.trainr.domain.model.ExerciseSet
-import com.jericx.trainr.domain.model.UnitSystem
+import com.jericx.trainr.presentation.editing.restChoices
+import com.jericx.trainr.presentation.editing.restText
 import com.jericx.trainr.presentation.workout.model.ExerciseUi
 import com.jericx.trainr.presentation.workout.model.toRoutineUi
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import com.jericx.trainr.presentation.common.cautionText
 
+// One movement of the session: its name, what to watch, how long it rests, and
+// the sets. Everything else about the movement (what it trains, how it is
+// done, its video, its history) is a tap away on its own page, so the sets
+// being logged are what this block is made of. A movement is done when all of
+// its sets are ticked; there is no second tick for the whole of it.
 @Composable
 fun ExerciseCard(
     exercise: ExerciseUi,
-    onToggleCompleted: () -> Unit,
     modifier: Modifier = Modifier,
     onSetChanged: (ExerciseSet) -> Unit = {},
     onAddSet: () -> Unit = {},
     onDeleteSet: (ExerciseSet) -> Unit = {},
+    // The movement's own page.
+    onOpen: () -> Unit = {},
+    onRestChange: (Int) -> Unit = {},
+    // Null when no alternative is offered: the day is a record, the movement
+    // is done, or it was never one the plan can swap.
+    onNeedAlternative: (() -> Unit)? = null,
     units: UnitSystem = UnitSystem.Default,
-    isReadOnly: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit = {}
+    isReadOnly: Boolean = false
 ) {
     val colors = MaterialTheme.trainrColors
-    val accentInk = if (exercise.isCompleted) colors.statusDoneInk else colors.onSurface
-    val accentOutline = if (exercise.isCompleted) colors.statusDoneEdge else colors.cardEdge
-    val accentDivider = if (exercise.isCompleted) colors.statusDoneEdge else colors.cardRule
-    val accentFill = if (exercise.isCompleted) colors.statusDone else colors.surfaceEmphasis
-    val onAccentFill = if (exercise.isCompleted) colors.onStatus else colors.onSurfaceEmphasis
+    val howTo = stringResource(R.string.show_how_to_perform)
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .border(1.dp, accentOutline, MaterialTheme.shapes.medium)
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.small)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.tight, end = Spacing.tight, top = Spacing.card),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val badge = POSITION_BADGE.scaledWithText()
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = badge, minHeight = badge)
-                    .background(accentFill, CircleShape)
-                    .padding(horizontal = Spacing.extraSmall),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = exercise.position.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = onAccentFill
-                )
-            }
-
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = exercise.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = accentInk,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.brandStrong,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = Spacing.small)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button, onClickLabel = howTo, onClick = onOpen)
+                    .heightIn(min = NAME_HEIGHT)
+                    .padding(vertical = Spacing.small)
             )
-
-            Icon(
-                painter = painterResource(
-                    if (exercise.isCompleted) R.drawable.ic_check_box
-                    else R.drawable.ic_check_box_blank
-                ),
-                contentDescription = stringResource(
-                    when {
-                        !isReadOnly -> R.string.exercise_complete
-                        exercise.isCompleted -> R.string.completed
-                        else -> R.string.not_completed
-                    }
-                ),
-                tint = if (exercise.isCompleted) colors.statusDoneInk else colors.outlineControl,
-                modifier = Modifier
-                    .size(EXERCISE_CHECK.scaledWithText())
-                    .then(
-                        if (isReadOnly) {
-                            Modifier
-                        } else {
-                            Modifier.toggleable(
-                                value = exercise.isCompleted,
-                                role = Role.Checkbox,
-                                onValueChange = { onToggleCompleted() }
-                            )
-                        }
-                    )
+            ExerciseMenu(
+                name = exercise.name,
+                onOpen = onOpen,
+                onNeedAlternative = onNeedAlternative
             )
         }
 
-        HorizontalDivider(
-            color = accentDivider,
-            modifier = Modifier.padding(top = Spacing.card)
-        )
+        exercise.supersetLetter?.let { letter -> SupersetTag(letter = letter) }
 
-        Column(
-            modifier = Modifier.padding(
-                start = Spacing.tight,
-                end = Spacing.tight,
-                top = Spacing.card,
-                bottom = Spacing.screen
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.screen)
-        ) {
-            // The muscles belong to the movement's name, not to the coaching
-            // note under it, so the pair sits closer than the card's rhythm.
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
-                exercise.supersetLetter?.let { letter ->
-                    SupersetTag(
-                        letter = letter,
-                        modifier = Modifier.padding(bottom = Spacing.extraSmall)
-                    )
-                }
-
-                if (exercise.primaryMuscle.isNotBlank()) {
-                    Text(
-                        text = buildAnnotatedString {
-                            append(stringResource(R.string.muscle_primary_label) + ": ")
-                            withStyle(
-                                SpanStyle(color = accentInk, fontWeight = FontWeight.Medium)
-                            ) {
-                                append(exercise.primaryMuscle)
-                            }
-                            if (exercise.secondaryMuscles.isNotEmpty()) {
-                                append(MUSCLE_SEPARATOR)
-                                append(stringResource(R.string.muscle_secondary_label) + ": ")
-                                append(exercise.secondaryMuscles.joinToString(", "))
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceMuted
-                    )
-                }
-
-                if (exercise.description.isNotBlank()) {
-                    Text(
-                        text = exercise.description,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 18.sp),
-                        color = colors.onSurface
-                    )
-                }
-
-                if (exercise.cautions.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.caution_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.dangerInk
-                    )
-                    exercise.cautions.forEach { injury ->
-                        Text(
-                            text = injury.cautionText(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.dangerInk
-                        )
-                    }
-                }
-            }
-
+        // What to watch stays in sight: it matters in the middle of a set, not
+        // only on the movement's page.
+        exercise.cautions.forEach { injury ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_schedule),
+                    imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(18.dp)
+                    tint = colors.dangerInk,
+                    modifier = Modifier.size(CAUTION_ICON.scaledWithText())
                 )
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.minutes,
-                        exercise.minutes,
-                        exercise.minutes
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurface,
+                    text = injury.cautionText(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.dangerInk,
                     modifier = Modifier.padding(start = Spacing.extraSmall)
                 )
             }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                // Drawn even when empty: gating it on sets takes away the only
-                // Add set button a live day has.
-                ExerciseSetTable(
-                    measure = exercise.measure,
-                    sets = exercise.sets,
-                    onSetChanged = onSetChanged,
-                    onAddSet = onAddSet,
-                    onDeleteSet = onDeleteSet,
-                    previousSets = exercise.previousSets,
-                    units = units,
-                    isReadOnly = isReadOnly
-                )
+        RestChip(
+            seconds = exercise.restSeconds,
+            onChoose = onRestChange,
+            isReadOnly = isReadOnly
+        )
 
-                if (exercise.isEstimated) {
-                    Text(
-                        text = stringResource(R.string.estimated_weight_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceMuted
-                    )
+        // Drawn even when empty: gating it on sets takes away the only Add set
+        // button a live day has.
+        ExerciseSetTable(
+            measure = exercise.measure,
+            sets = exercise.sets,
+            onSetChanged = onSetChanged,
+            onAddSet = onAddSet,
+            onDeleteSet = onDeleteSet,
+            previousSets = exercise.previousSets,
+            units = units,
+            isReadOnly = isReadOnly
+        )
+    }
+}
+
+@Composable
+private fun ExerciseMenu(
+    name: String,
+    onOpen: () -> Unit,
+    onNeedAlternative: (() -> Unit)?
+) {
+    val colors = MaterialTheme.trainrColors
+    var isOpen by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.exercise_more_description, name),
+                tint = colors.onSurface
+            )
+        }
+        DropdownMenu(
+            expanded = isOpen,
+            onDismissRequest = { isOpen = false },
+            containerColor = colors.surfaceRaised,
+            border = BorderStroke(1.dp, colors.raisedEdge)
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.show_how_to_perform), color = colors.onSurface) },
+                onClick = {
+                    isOpen = false
+                    onOpen()
                 }
+            )
+            onNeedAlternative?.let { alternative ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.need_an_alternative), color = colors.onSurface) },
+                    onClick = {
+                        isOpen = false
+                        alternative()
+                    }
+                )
             }
-
-            content()
         }
     }
 }
 
-private const val MUSCLE_SEPARATOR = "  \u00b7  "
+// How long this movement rests between sets, said where the sets are and
+// changed from there: the same choices, and the same stored rest, as the
+// editor's row. On a record it only says.
+@Composable
+private fun RestChip(
+    seconds: Int,
+    onChoose: (Int) -> Unit,
+    isReadOnly: Boolean
+) {
+    val colors = MaterialTheme.trainrColors
+    var isChoosing by remember { mutableStateOf(false) }
+    val value = restText(seconds)
+    val label = stringResource(R.string.rest_chip_format, value)
+    val description = stringResource(R.string.rest_change_description, value)
 
-private val POSITION_BADGE = 20.dp
-private val EXERCISE_CHECK = 30.dp
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.medium)
+                .background(colors.surfaceControl)
+                .then(
+                    if (isReadOnly) {
+                        Modifier.clearAndSetSemantics { contentDescription = label }
+                    } else {
+                        Modifier
+                            .clickable(role = Role.Button) { isChoosing = true }
+                            .clearAndSetSemantics {
+                                contentDescription = description
+                                role = Role.Button
+                                onClick {
+                                    isChoosing = true
+                                    true
+                                }
+                            }
+                    }
+                )
+                .heightIn(min = CHIP_HEIGHT)
+                .padding(horizontal = Spacing.tight),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_schedule),
+                contentDescription = null,
+                tint = colors.onSurface,
+                modifier = Modifier.size(CHIP_ICON.scaledWithText())
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurface,
+                modifier = Modifier.padding(start = Spacing.extraSmall)
+            )
+        }
 
-@Preview(showBackground = true, heightDp = 700)
+        DropdownMenu(
+            expanded = isChoosing,
+            onDismissRequest = { isChoosing = false },
+            containerColor = colors.surfaceRaised,
+            border = BorderStroke(1.dp, colors.raisedEdge)
+        ) {
+            restChoices(seconds).forEach { choice ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = restText(choice),
+                            fontWeight = if (choice == seconds) FontWeight.SemiBold else null,
+                            color = if (choice == seconds) colors.brandStrong else colors.onSurface
+                        )
+                    },
+                    onClick = {
+                        isChoosing = false
+                        onChoose(choice)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private val NAME_HEIGHT = 48.dp
+private val CHIP_HEIGHT = 36.dp
+private val CHIP_ICON = 18.dp
+private val CAUTION_ICON = 16.dp
+
+@Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun ExerciseCardPreview() {
     TrainrTheme {
@@ -258,8 +278,8 @@ private fun ExerciseCardPreview() {
         ) {
             SampleWorkoutData.dayFor(SampleWorkoutData.DEFAULT_DAY_NUMBER)
                 .toRoutineUi(catalog = SampleWorkoutData.catalog).exercises.take(3).forEach { exercise ->
-                ExerciseCard(exercise = exercise, onToggleCompleted = {})
-            }
+                    ExerciseCard(exercise = exercise, onNeedAlternative = {})
+                }
         }
     }
 }

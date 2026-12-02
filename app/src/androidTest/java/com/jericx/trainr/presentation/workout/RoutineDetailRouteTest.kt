@@ -102,12 +102,12 @@ class RoutineDetailRouteTest {
         assertThat(viewModel.uiState.value.isReadOnly).isTrue()
     }
 
-    // The confirmation replaces the screen, so a trigger hung on the routine
-    // alone would stop watching the clock exactly where it matters most.
+    // Asked from elsewhere to stop for today, the screen asks Finish's question,
+    // and a day left on that question still notices the date move under it.
     @Test
-    fun theFinishEarlyConfirmationNoticesMidnightToo() {
+    fun theFinishQuestionNoticesMidnightToo() {
         val viewModel = setRoute(finishEarlyRequested = true)
-        assertThat(viewModel.uiState.value.isConfirmingFinishEarly).isTrue()
+        assertThat(viewModel.uiState.value.isConfirmingFinish).isTrue()
         assertThat(viewModel.uiState.value.isReadOnly).isFalse()
 
         comeBackADayLater()

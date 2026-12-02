@@ -16,12 +16,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.jericx.trainr.R
@@ -39,6 +43,9 @@ fun TrainrTopBar(
     modifier: Modifier = Modifier,
     showLogo: Boolean = true,
     closeInsteadOfBack: Boolean = false,
+    // A screen named in the bar rather than branded: the title takes the
+    // logo's place.
+    title: String? = null,
     actions: @Composable RowScope.() -> Unit = EmptyActions
 ) {
     // Compose gives no way to ask whether a slot is empty, hence the identity
@@ -64,7 +71,16 @@ fun TrainrTopBar(
             }
         },
         title = {
-            if (showLogo) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.trainrColors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
+                )
+            } else if (showLogo) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center

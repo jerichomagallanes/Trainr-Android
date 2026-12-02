@@ -29,6 +29,7 @@ fun WorkoutDay.toRoutineUi(
         ExerciseUi(
             position = index + 1,
             exerciseId = exercise.id,
+            exerciseKey = exercise.exerciseKey,
             name = exercise.name,
             description = movement?.summary.orEmpty(),
             minutes = if (user != null && catalog != null) {

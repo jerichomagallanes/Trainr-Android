@@ -11,8 +11,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.jericx.trainr.R
 import com.jericx.trainr.domain.time.Countdown
 
-// The only things the app ever puts on the lock screen: that a rest is over,
-// and that a timed set is.
+// The only thing the app ever puts on the lock screen: that a rest is over.
 object TimerNotification {
 
     // With the app in front, the screen says it and plays its own tone. One
@@ -68,12 +67,10 @@ object TimerNotification {
 
     private fun titleOf(countdown: Countdown) = when (countdown) {
         Countdown.REST -> R.string.rest_over_title
-        Countdown.HOLD -> R.string.hold_over_title
     }
 
     private fun bodyOf(countdown: Countdown) = when (countdown) {
         Countdown.REST -> R.string.rest_over_body
-        Countdown.HOLD -> R.string.hold_over_body
     }
 
     // The same intent the launcher sends, so the workout comes back as it was

@@ -176,22 +176,11 @@ class SessionClockTest {
         viewModel.tick(position = 1, setNumber = 1)
         now += 6 * MINUTE
         viewModel.tick(position = 1, setNumber = 2)
-        viewModel.toggleExercise(2)
+        viewModel.tick(position = 2, setNumber = 1)
         advanceUntilIdle()
 
         assertThat(viewModel.session?.startedAtMillis).isEqualTo(started)
         coVerify(exactly = 1) { repository.setSessionStart(any(), any()) }
-    }
-
-    // A hold is training too: the session does not wait for its tick.
-    @Test
-    fun startingAHoldStartsTheClock() = runTest {
-        val viewModel = viewModel(plan(plank, exercise(31, "goblet_squat")))
-
-        viewModel.startTimer(viewModel.exercise(1))
-
-        assertThat(viewModel.session?.startedAtMillis).isEqualTo(now)
-        viewModel.stopTimer()
     }
 
     @Test

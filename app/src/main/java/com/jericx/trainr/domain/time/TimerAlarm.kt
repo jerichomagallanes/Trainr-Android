@@ -1,12 +1,12 @@
 package com.jericx.trainr.domain.time
 
-// The two countdowns a workout has, and so the two ends there are to say: the
-// rest between sets, and a set that is itself a span of time.
-enum class Countdown { REST, HOLD }
+// The countdown a workout has, and so the end there is to say: the rest
+// between sets. Kept as a kind rather than assumed, so the alarm, its
+// notification and the screen agree on which countdown they mean.
+enum class Countdown { REST }
 
 // What says a countdown is over when the screen cannot: the phone is locked,
 // or another app is in front. It is told when each ends, never asked to count.
-// The two are kept apart, because a rest can be running while a hold is.
 interface TimerAlarm {
 
     // The moment on the elapsed clock the countdown now ends. It has one end,

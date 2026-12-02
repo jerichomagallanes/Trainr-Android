@@ -52,9 +52,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// The clocks of a workout with nothing stood in. A set ticked or a hold started,
-// the phone put to sleep beside the bench, and the end of the countdown said on
-// the lock screen; in front, the same rest ends with nothing posted, because
+// The clocks of a workout with nothing stood in. A set ticked, the phone put to
+// sleep beside the bench, and the end of the rest said on the lock screen; in front, the same rest ends with nothing posted, because
 // there the screen says it. And the session itself: under way on the plan, with
 // the way back into it, once the workout has been left.
 @HiltAndroidTest
@@ -108,24 +107,6 @@ class WorkoutClocksJourneyTest {
         assertThat(waitUntilSaid(REST_SECONDS * 1_000L + PATIENCE_MILLIS)).isTrue()
     }
 
-    // A plank is held with the phone on the floor, and the screen goes dark
-    // long before a long hold is over.
-    @Test
-    fun aHoldThatEndsWithThePhoneAsleepOnTheWorkoutIsSaidOnTheLockScreen() {
-        seedToday()
-        startTodaysWorkout()
-        composeTestRule.onNodeWithText(string(R.string.start_timer)).performScrollTo().performClick()
-        composeTestRule.waitUntil(PATIENCE_MILLIS) {
-            composeTestRule.onAllNodesWithText(string(R.string.exercise_in_progress))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-
-        shell("input keyevent KEYCODE_SLEEP")
-
-        assertThat(waitUntilSaid(HOLD_SECONDS * 1_000L + PATIENCE_MILLIS, Countdown.HOLD)).isTrue()
-        assertThat(isSaid(Countdown.REST)).isFalse()
-    }
-
     @Test
     fun aRestThatEndsWithTheAppInFrontPostsNothing() {
         seedToday()
@@ -160,10 +141,14 @@ class WorkoutClocksJourneyTest {
         composeTestRule.onAllNodesWithContentDescription(bar, substring = true).onFirst().performClick()
 
         waitFor("Bicep Curls")
-        composeTestRule.onNodeWithContentDescription(
-            composeTestRule.activity.getString(R.string.session_time_description, ""),
-            substring = true
-        ).assertIsDisplayed()
+        // Under way, so its duration counts on from the tick rather than
+        // standing at zero.
+        composeTestRule.onNodeWithContentDescription(string(R.string.stat_duration), substring = true)
+            .assertIsDisplayed()
+        composeTestRule.waitUntil(PATIENCE_MILLIS) {
+            composeTestRule.onAllNodesWithContentDescription(string(R.string.stat_duration) + " 0:00")
+                .fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun tickTheFirstSet() {

@@ -25,33 +25,36 @@ data class RoutineUi(
 
     val hasUnperformedWork: Boolean get() = exercises.any { !it.isOmitted && !it.isPerformed }
 
-    fun toggleCompleted(position: Int): RoutineUi = copy(
-        exercises = exercises.map {
-            when {
-                it.position != position -> it
-                it.isCompleted -> it.notLogged()
-                else -> it.loggedAsPrescribed()
-            }
-        }
-    )
+    // What the stats at the top count. The sets an adjustment omitted are not
+    // today's work, so they are neither planned nor done.
+    val plannedSetCount: Int get() = plannedSets.size
 
-    // The timer measured one span of time, so it may fill the one set that span
-    // was: never another set, never a rep or a weight, and it ticks nothing. A
-    // set held or ticked in the meantime keeps what it was given.
-    fun logMeasuredSeconds(position: Int, setNumber: Int, seconds: Int): RoutineUi = copy(
-        exercises = exercises.map { exercise ->
-            if (exercise.position != position || exercise.measure != ExerciseMeasure.DURATION) {
-                return@map exercise
+    val tickedSetCount: Int get() = plannedSets.count { it.isCompleted }
+
+    val untickedSetCount: Int get() = plannedSetCount - tickedSetCount
+
+    // Weight times reps over the ticked sets, in kilograms. Each number is the
+    // one logged or, with nothing typed, the one prescribed: ticking an
+    // untouched row is saying the prescription was done. A movement timed or
+    // counted without a weight lifts nothing to add.
+    val volumeKg: Float
+        get() = exercises
+            .filter { it.measure == ExerciseMeasure.WEIGHT_AND_REPS }
+            .flatMap { exercise -> exercise.sets.filter { it.omittedBy == null && it.isCompleted } }
+            .sumOf { set ->
+                val weight = set.actualWeightKg ?: set.targetWeightKg ?: 0f
+                val reps = set.actualReps ?: set.targetReps ?: 0
+                (weight * reps).toDouble()
             }
-            exercise.copy(
-                sets = exercise.sets.map {
-                    if (it.setNumber != setNumber || !it.isStillToHold) {
-                        it
-                    } else {
-                        it.copy(actualSeconds = seconds, actualOrigin = ActualOrigin.MEASURED)
-                    }
-                }
-            )
+            .toFloat()
+
+    private val plannedSets: List<ExerciseSet>
+        get() = exercises.flatMap { exercise -> exercise.sets.filter { it.omittedBy == null } }
+
+    // The rest chosen on the screen, which the next tick of this movement uses.
+    fun withRest(position: Int, seconds: Int): RoutineUi = copy(
+        exercises = exercises.map {
+            if (it.position == position) it.copy(restSeconds = seconds) else it
         }
     )
 
@@ -169,22 +172,6 @@ private fun ExerciseUi.loggedAsPrescribed(): ExerciseUi = copy(
         )
     }
 )
-
-// Un-ticking clears the marks and leaves the numbers with their origin: hand-typed logs stay.
-private fun ExerciseUi.notLogged(): ExerciseUi = copy(
-    isCompleted = false,
-    sets = sets.map { it.copy(isCompleted = false) }
-)
-
-// The set a timer times: the next span of time still to be held. One that says
-// how long is counted down; one that does not is counted up until it is
-// stopped. A movement counted in reps has none, and the time between its sets
-// is the rest's to count.
-internal val ExerciseUi.measuredSet: ExerciseSet?
-    get() = if (measure != ExerciseMeasure.DURATION) null else sets.firstOrNull { it.isStillToHold }
-
-private val ExerciseSet.isStillToHold: Boolean
-    get() = actualSeconds == null && !isCompleted && omittedBy == null
 
 private val ExerciseUi.isOmitted: Boolean
     get() = sets.isNotEmpty() && sets.all { it.omittedBy != null }

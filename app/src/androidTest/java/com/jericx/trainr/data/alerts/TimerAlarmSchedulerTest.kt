@@ -79,28 +79,6 @@ class TimerAlarmSchedulerTest {
         assertThat(waitUntilSaid(LONGER_COUNTDOWN_MILLIS)).isTrue()
     }
 
-    // A set that is itself a span of time ends in its own words.
-    @Test
-    fun theEndOfAHoldIsSaidInItsOwnWords() {
-        alarm.setFor(Countdown.HOLD, soon())
-
-        assertThat(waitUntilSaid(COUNTDOWN_MILLIS + PATIENCE_MILLIS, Countdown.HOLD)).isTrue()
-        assertThat(said(Countdown.HOLD)?.extras?.getString(Notification.EXTRA_TITLE))
-            .isEqualTo(context.getString(R.string.hold_over_title))
-        assertThat(isSaid(Countdown.REST)).isFalse()
-    }
-
-    // A rest can be running while a hold is, so neither may answer for the other.
-    @Test
-    fun aRestAndAHoldAreKeptApart() {
-        alarm.setFor(Countdown.REST, soon())
-        alarm.setFor(Countdown.HOLD, soon())
-        alarm.cancel(Countdown.REST)
-
-        assertThat(waitUntilSaid(COUNTDOWN_MILLIS + PATIENCE_MILLIS, Countdown.HOLD)).isTrue()
-        assertThat(isSaid(Countdown.REST)).isFalse()
-    }
-
     // Up to Android 13 the system keeps the alarm itself, and it does from 14
     // once the person allows it. That alarm comes back through the receiver,
     // a different way in from the one the tests above take on a new phone.
@@ -108,10 +86,9 @@ class TimerAlarmSchedulerTest {
     // taking it back ends the app's process, so the receiver is rung directly.
     @Test
     fun anAlarmTheSystemKeptForTheAppIsSaidThroughTheReceiver() {
-        context.sendBroadcast(TimerAlarmReceiver.intentFor(context, Countdown.HOLD))
+        context.sendBroadcast(TimerAlarmReceiver.intentFor(context, Countdown.REST))
 
-        assertThat(waitUntilSaid(PATIENCE_MILLIS, Countdown.HOLD)).isTrue()
-        assertThat(isSaid(Countdown.REST)).isFalse()
+        assertThat(waitUntilSaid(PATIENCE_MILLIS, Countdown.REST)).isTrue()
     }
 
     @Test
