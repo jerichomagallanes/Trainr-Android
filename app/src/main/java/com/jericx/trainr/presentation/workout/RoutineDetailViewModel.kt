@@ -332,12 +332,10 @@ class RoutineDetailViewModel @Inject constructor(
             }
         }
 
-        val exercise = storedExerciseAt(position) ?: return
-        // The state holds the origin-stamped copy; the row only knows the numbers.
-        val stamped = _uiState.value.routine.exercises.firstOrNull { it.position == position }
-            ?.sets?.firstOrNull { it.setNumber == set.setNumber } ?: return
-        if (stamped.id == 0L) return
-        viewModelScope.launch { userRepository.updateExerciseSet(stamped, exercise.id) }
+        // Written through the stored copy, which starting over compares against.
+        // Written around it, the copy kept the sets as they were read, so a few
+        // ticked sets looked already clear and stayed ticked on the record.
+        viewModelScope.launch { persistFilledSets(listOf(position)) }
     }
 
     fun addSet(position: Int) {
@@ -705,8 +703,11 @@ class RoutineDetailViewModel @Inject constructor(
 
     // Completing writes the prescription onto sets never filled in, so the day
     // reads back the same way for the PREVIOUS column and next week's progression.
+    // The stored copy is settled before the first write suspends: settled after,
+    // a save still under way could put back an older copy over a later tick.
     private suspend fun persistFilledSets(positions: List<Int>) {
         var day = storedDay ?: return
+        val writes = mutableListOf<Pair<ExerciseSet, Long>>()
         positions.forEach { position ->
             val storedIndex = storedIndexAt(position)
             val stored = day.exercises.getOrNull(storedIndex) ?: return@forEach
@@ -714,9 +715,9 @@ class RoutineDetailViewModel @Inject constructor(
                 .firstOrNull { it.position == position }?.sets.orEmpty()
             val before = stored.sets.associateBy { it.id }
 
-            logged
+            writes += logged
                 .filter { it.id != 0L && before[it.id] != it }
-                .forEach { userRepository.updateExerciseSet(it, stored.id) }
+                .map { it to stored.id }
 
             day = day.copy(
                 exercises = day.exercises.mapIndexed { index, exercise ->
@@ -734,6 +735,7 @@ class RoutineDetailViewModel @Inject constructor(
             )
         }
         storedDay = day
+        writes.forEach { (set, exerciseId) -> userRepository.updateExerciseSet(set, exerciseId) }
     }
 
     private fun plannedSetCount(): Int =
