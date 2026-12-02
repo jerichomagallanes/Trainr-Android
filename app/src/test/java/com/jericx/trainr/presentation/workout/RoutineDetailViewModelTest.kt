@@ -900,6 +900,30 @@ class RoutineDetailViewModelTest {
         coVerify(exactly = 1) { repository.getWeeklyWorkoutPlans(1) }
     }
 
+    // Ticking some sets, never a whole movement, is the case that went wrong:
+    // the movement's own box was never written, so only the sets held the
+    // ticks, and starting over left them on the record.
+    @Test
+    fun startingOverAfterAFewTickedSetsUnticksThemOnTheRecord() = runTest {
+        val written = mutableListOf<ExerciseSet>()
+        val repository = repositoryWith(storedPlan).also {
+            coEvery { it.updateExerciseSet(any(), any()) } answers { written += firstArg<ExerciseSet>() }
+        }
+        val viewModel = viewModel(dayNumber = 3, repository = repository)
+        advanceUntilIdle()
+        val first = viewModel.exercise(1).sets.first()
+        viewModel.updateSet(1, first.copy(actualReps = 12, actualWeightKg = 20f, isCompleted = true))
+        advanceUntilIdle()
+
+        viewModel.clearProgress()
+        advanceUntilIdle()
+
+        val stored = written.last { it.id == first.id }
+        assertThat(stored.isCompleted).isFalse()
+        assertThat(stored.actualReps).isNull()
+        assertThat(stored.actualWeightKg).isNull()
+    }
+
     private fun planWithKeptSubstitute() = storedPlan.copy(
         workoutDays = storedPlan.workoutDays.map { day ->
             if (day.id != 22L) {
