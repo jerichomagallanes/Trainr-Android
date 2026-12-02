@@ -849,6 +849,27 @@
     <string name="session_took_description">Workout took %1$s</string>
     <string name="rest_over_title">Rest is over</string>
     <string name="rest_over_body">Time for your next set.</string>
+    <string name="rest_chip_format">Rest: %1$s</string>
+    <string name="rest_subtract_time">−15 s</string>
+    <string name="rest_subtract_time_description">Take 15 seconds off the rest</string>
+    <string name="finish">Finish</string>
+    <string name="stat_duration">Duration</string>
+    <string name="stat_volume">Volume</string>
+    <string name="stat_sets">Sets</string>
+    <string name="volume_kg_format">%1$s kg</string>
+    <string name="volume_lb_format">%1$s lb</string>
+    <string name="exercise_more_description">More for %1$s</string>
+    <plurals name="finish_unticked_title">
+        <item quantity="one">%d set isn\'t ticked</item>
+        <item quantity="other">%d sets aren\'t ticked</item>
+    </plurals>
+    <string name="finish_unticked_message">Log them at their prescribed numbers, or save only the sets you ticked.</string>
+    <string name="finish_log_as_prescribed">Log them as prescribed</string>
+    <string name="finish_save_ticked">Save only what I ticked</string>
+    <string name="discard_workout">Discard workout</string>
+    <string name="discard_workout_title">Discard this workout?</string>
+    <string name="discard_workout_message">Every set you ticked and every number you typed is cleared. The workout stays as it was planned.</string>
+    <string name="discard">Discard</string>
     <string name="hold_over_title">Time is up</string>
     <string name="hold_over_body">Tick the set when you\'re done.</string>
     <string name="timers_channel_name">Workout timers</string>
