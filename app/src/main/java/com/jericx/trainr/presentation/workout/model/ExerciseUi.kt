@@ -7,6 +7,8 @@ import com.jericx.trainr.domain.model.Injury
 data class ExerciseUi(
     val position: Int,
     val exerciseId: Long = 0,
+    // The catalog's key for the movement, which its detail page is opened by.
+    val exerciseKey: String = "",
     val name: String,
     val description: String,
     val minutes: Int,

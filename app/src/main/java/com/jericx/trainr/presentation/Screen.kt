@@ -208,6 +208,12 @@ sealed class Screen(val route: String) {
             offer: Boolean = false
         ) = "exercise_detail/$exerciseKey?replacing=$replacing&offer=$offer"
     }
+    // A movement of today's workout, opened from its name: the page the editor
+    // shows, there only to read. The argument shares the editor's name so the
+    // same view model reads it.
+    data object WorkoutExercise : Screen("workout_exercise/{exerciseKey}") {
+        fun createRoute(exerciseKey: String) = "workout_exercise/$exerciseKey"
+    }
     data object OwnExercise : Screen("own_exercise?name={name}&replacing={replacing}&editing={editing}") {
         const val ARG_NAME = "name"
         const val ARG_REPLACING = "replacing"

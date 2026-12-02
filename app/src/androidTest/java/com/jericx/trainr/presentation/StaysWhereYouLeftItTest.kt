@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -89,24 +90,25 @@ class StaysWhereYouLeftItTest {
     }
 
     @Test
-    fun aDayScreenSurvivesAConfigurationChangeWithItsCountdownStillRunning() {
+    fun aDayScreenSurvivesAConfigurationChangeWithItsRestStillRunning() {
         seedTodaysWorkout()
         startFromTheSplash()
         openTodaysWorkout()
 
-        composeTestRule.onNodeWithText(string(R.string.start_timer)).performScrollTo().performClick()
-        waitFor(string(R.string.exercise_in_progress))
-        val reading = countdownReading()
+        composeTestRule.onAllNodesWithContentDescription(string(R.string.set_complete))
+            .onFirst().performScrollTo().performClick()
+        waitFor(string(R.string.rest_skip))
+        val reading = restReading()
 
         recreate()
 
         waitFor(TODAY_TITLE.uppercase())
         outlastTheSplashWait()
         composeTestRule.onNodeWithText(TODAY_TITLE.uppercase()).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(R.string.exercise_in_progress)).assertIsDisplayed()
-        // Counting, not merely labelled: a countdown restarted at the top or
-        // stopped where it stood would keep the label and read differently.
-        composeTestRule.waitUntil(TIMEOUT_MILLIS) { countdownReading() != reading }
+        composeTestRule.onNodeWithText(string(R.string.rest_skip)).assertIsDisplayed()
+        // Counting, not merely shown: a rest restarted at the top or stopped
+        // where it stood would keep the panel and read differently.
+        composeTestRule.waitUntil(TIMEOUT_MILLIS) { restReading() != reading }
     }
 
     @Test
@@ -187,7 +189,7 @@ class StaysWhereYouLeftItTest {
     private fun openTodaysWorkout() {
         waitFor(string(R.string.start_todays_workout))
         composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).performClick()
-        waitFor(string(R.string.start_timer))
+        waitFor(string(R.string.finish))
     }
 
     private fun openOnboarding() {
@@ -224,9 +226,11 @@ class StaysWhereYouLeftItTest {
 
     // Read off the one node whose description carries it, found by the part of
     // the label that does not change.
-    private fun countdownReading(): String =
+    private fun restReading(): String =
         composeTestRule
-            .onNodeWithContentDescription(string(R.string.timer_remaining, "").trim(), substring = true)
+            .onNodeWithContentDescription(
+                string(R.string.rest_remaining, "|").substringBefore("|"), substring = true
+            )
             .fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
             .first()
@@ -270,10 +274,14 @@ class StaysWhereYouLeftItTest {
                                 exerciseKey = "plank",
                                 name = "Plank",
                                 measure = ExerciseMeasure.DURATION,
+                                // Two sets, so ticking the first leaves the day open
+                                // and starts a rest long enough to outlive the change.
                                 sets = listOf(
-                                    ExerciseSet(setNumber = 1, targetSeconds = HOLD_SECONDS)
+                                    ExerciseSet(setNumber = 1, targetSeconds = HOLD_SECONDS),
+                                    ExerciseSet(setNumber = 2, targetSeconds = HOLD_SECONDS)
                                 ),
-                                durationMinutes = 1
+                                durationMinutes = 1,
+                                restTime = REST_SECONDS
                             )
                         )
                     )
@@ -308,7 +316,8 @@ class StaysWhereYouLeftItTest {
 
     private companion object {
         const val TODAY_TITLE = "Core"
-        const val HOLD_SECONDS = 600
+        const val HOLD_SECONDS = 45
+        const val REST_SECONDS = 600
         const val SPLASH_WAIT_MILLIS = 2_000L
         const val SETTLE_MILLIS = 1_500L
         const val TIMEOUT_MILLIS = 20_000L

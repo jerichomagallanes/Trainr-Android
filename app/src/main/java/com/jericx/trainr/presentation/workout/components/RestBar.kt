@@ -6,11 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +22,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jericx.trainr.R
 import com.jericx.trainr.presentation.common.theme.Spacing
 import com.jericx.trainr.presentation.common.theme.TrainrTheme
@@ -33,14 +34,15 @@ import com.jericx.trainr.presentation.workout.model.RestTimerUi
 
 // The rest between two sets, pinned under the workout so it is in the same
 // place whichever movement is on screen. It starts itself when a set is
-// ticked and leaves when it runs out, so the only things to press are the two
-// that change it: more time, or none.
+// ticked and leaves when it runs out, so the only things to press are the
+// three that change it: less time, more time, or none.
 @Composable
 fun RestBar(
     rest: RestTimerUi,
     onAddTime: () -> Unit,
     onSkip: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSubtractTime: () -> Unit = {}
 ) {
     val colors = MaterialTheme.trainrColors
     val remaining = stringResource(R.string.rest_remaining, rest.display)
@@ -58,53 +60,60 @@ fun RestBar(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(rest.fractionLeft.coerceIn(0f, 1f))
+                    .fillMaxWidth(rest.fractionLeft)
                     .height(3.dp)
                     .background(colors.brand)
             )
         }
 
+        Text(
+            text = rest.face,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = FACE_SIZE,
+                lineHeight = FACE_SIZE,
+                fontWeight = FontWeight.SemiBold,
+                // Figures of one width, so the face does not shuffle as it counts.
+                fontFeatureSettings = "tnum"
+            ),
+            color = colors.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = Spacing.medium, bottom = Spacing.small)
+                // Said as how long is left, and not announced every second:
+                // the end of the rest is what is announced.
+                .semantics { contentDescription = remaining }
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.screen, vertical = Spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.medium),
             horizontalArrangement = Arrangement.spacedBy(Spacing.tight)
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    // Read as one thing, and not announced every second: the
-                    // end of the rest is what is announced.
-                    .semantics(mergeDescendants = true) { contentDescription = remaining }
-            ) {
-                Text(
-                    text = stringResource(R.string.rest_title).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceMuted
-                )
-                Text(
-                    text = rest.display,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = colors.brandStrong
-                )
-            }
-
+            RestAction(
+                text = stringResource(R.string.rest_subtract_time),
+                description = stringResource(R.string.rest_subtract_time_description),
+                fill = colors.surfacePage,
+                ink = colors.onSurface,
+                onClick = onSubtractTime,
+                modifier = Modifier.weight(1f)
+            )
             RestAction(
                 text = stringResource(R.string.rest_add_time),
                 description = stringResource(R.string.rest_add_time_description),
-                fill = Color.Transparent,
+                fill = colors.surfacePage,
                 ink = colors.onSurface,
-                onClick = onAddTime
+                onClick = onAddTime,
+                modifier = Modifier.weight(1f)
             )
             RestAction(
                 text = stringResource(R.string.rest_skip),
                 description = stringResource(R.string.rest_skip_description),
                 fill = colors.brand,
                 ink = colors.onBrand,
-                onClick = onSkip
+                onClick = onSkip,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -116,16 +125,16 @@ private fun RestAction(
     description: String,
     fill: Color,
     ink: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = ACTION_SIZE, minHeight = ACTION_SIZE)
-            .clip(CircleShape)
+        modifier = modifier
+            .heightIn(min = ACTION_HEIGHT)
+            .clip(MaterialTheme.shapes.medium)
             .background(fill)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = Spacing.card),
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -136,7 +145,8 @@ private fun RestAction(
     }
 }
 
-private val ACTION_SIZE = 48.dp
+private val ACTION_HEIGHT = 48.dp
+private val FACE_SIZE = 56.sp
 
 @Preview(showBackground = true)
 @Composable

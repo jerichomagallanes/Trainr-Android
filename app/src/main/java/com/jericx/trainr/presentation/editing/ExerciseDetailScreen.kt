@@ -78,7 +78,10 @@ fun ExerciseDetailScreen(
     onAccept: () -> Unit = {},
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    // Opened from a workout, the page is there to read: changing or deleting
+    // one of their own movements belongs to the editor.
+    allowsChanges: Boolean = true
 ) {
     var askToDelete by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +114,7 @@ fun ExerciseDetailScreen(
                     History(state)
                     // Still on their list, it is still theirs to change or to
                     // take off it. A deleted one is only its history.
-                    if (state.canChange) {
+                    if (state.canChange && allowsChanges) {
                         TrainrButton(
                             text = stringResource(R.string.own_edit),
                             onClick = onEdit,

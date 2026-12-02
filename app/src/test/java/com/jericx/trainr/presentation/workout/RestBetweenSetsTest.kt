@@ -348,41 +348,106 @@ class RestBetweenSetsTest {
         listening.cancel()
     }
 
+    // A timed set is a set like any other: ticked, it is done and its rest
+    // begins. Nothing counts the hold itself.
     @Test
-    fun startingAHoldsOwnCountdownEndsTheRest() = runTest {
+    fun tickingATimedSetStartsItsRest() = runTest {
         val plank = WorkoutExercise(
             id = 32,
             exerciseKey = "plank",
             name = "plank",
             measure = ExerciseMeasure.DURATION,
-            sets = listOf(ExerciseSet(id = 320, setNumber = 1, targetSeconds = 45)),
+            sets = listOf(
+                ExerciseSet(id = 320, setNumber = 1, targetSeconds = 45),
+                ExerciseSet(id = 321, setNumber = 2, targetSeconds = 45)
+            ),
             durationMinutes = 2,
             restTime = 30
         )
-        val viewModel = viewModel(plan(rows, plank))
+        val viewModel = viewModel(plan(plank, squats))
 
         viewModel.tick(position = 1, setNumber = 1)
         runCurrent()
-        viewModel.startTimer(viewModel.exercise(2))
+
+        assertThat(viewModel.uiState.value.rest?.totalSeconds).isEqualTo(30)
+        assertThat(viewModel.exercise(1).sets.first().actualSeconds).isNull()
+    }
+
+    @Test
+    fun takingTimeOffMovesTheEndAndTheAlarmWithIt() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+        val started = testScheduler.currentTime
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+        viewModel.shortenRest()
+
+        assertThat(viewModel.uiState.value.rest?.remainingSeconds)
+            .isEqualTo(90 - RoutineDetailViewModel.REST_STEP_SECONDS)
+        assertThat(alarm.endsAtMillis(Countdown.REST))
+            .isEqualTo(started + (90 - RoutineDetailViewModel.REST_STEP_SECONDS) * 1000L)
+    }
+
+    // Shortened to nothing, a rest is over the way a skipped one is: no alarm,
+    // and nothing announced.
+    @Test
+    fun aRestShortenedToNothingEndsQuietly() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = viewModel(plan(exercise(30, "bent_over_row", rest = 20), squats), alarm)
+        var announced = 0
+        val listening = launch { viewModel.restFinished.collect { announced++ } }
+        runCurrent()
+
+        viewModel.tick(position = 1, setNumber = 1)
+        runCurrent()
+        viewModel.shortenRest()
+        assertThat(viewModel.uiState.value.rest?.remainingSeconds).isEqualTo(5)
+        viewModel.shortenRest()
+        advanceTimeBy(60_000)
         runCurrent()
 
         assertThat(viewModel.uiState.value.rest).isNull()
-        assertThat(viewModel.uiState.value.timer?.totalSeconds).isEqualTo(45)
-        viewModel.stopTimer()
+        assertThat(alarm.endsAtMillis(Countdown.REST)).isNull()
+        assertThat(alarm.timesCalledOff(Countdown.REST)).isEqualTo(1)
+        assertThat(announced).isEqualTo(0)
+        listening.cancel()
     }
 
-    // One clock for one job: with the rest counting the pause, a countdown on
-    // a movement counted in reps has nothing left to time.
     @Test
-    fun aMovementCountedInRepsKeepsItsRestWhenAskedForACountdown() = runTest {
+    fun withNoRestRunningTakingTimeOffDoesNothing() = runTest {
+        val alarm = RecordingTimerAlarm()
+        val viewModel = viewModel(plan(rows, squats), alarm)
+
+        viewModel.shortenRest()
+
+        assertThat(viewModel.uiState.value.rest).isNull()
+        assertThat(alarm.timesCalledOff(Countdown.REST)).isEqualTo(0)
+    }
+
+    // The rest chosen on the screen is the one the next tick counts, and a rest
+    // already running is left as it is.
+    @Test
+    fun aRestChosenOnTheScreenIsTheOneTheNextTickCounts() = runTest {
         val viewModel = viewModel(plan(rows, squats))
 
         viewModel.tick(position = 1, setNumber = 1)
         runCurrent()
-        viewModel.startTimer(viewModel.exercise(2))
-        runCurrent()
+        viewModel.setRest(position = 1, seconds = 45)
+        assertThat(viewModel.uiState.value.rest?.totalSeconds).isEqualTo(90)
+        assertThat(viewModel.exercise(1).restSeconds).isEqualTo(45)
 
-        assertThat(viewModel.uiState.value.timer).isNull()
-        assertThat(viewModel.uiState.value.rest?.remainingSeconds).isEqualTo(90)
+        viewModel.skipRest()
+        viewModel.tick(position = 1, setNumber = 2)
+        viewModel.tick(position = 2, setNumber = 1)
+        runCurrent()
+        assertThat(viewModel.uiState.value.rest?.totalSeconds).isEqualTo(60)
+
+        viewModel.setRest(position = 2, seconds = 0)
+        viewModel.skipRest()
+        viewModel.tick(position = 2, setNumber = 1, done = false)
+        viewModel.tick(position = 2, setNumber = 1)
+        runCurrent()
+        assertThat(viewModel.uiState.value.rest).isNull()
     }
 }

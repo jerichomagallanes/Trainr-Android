@@ -38,21 +38,33 @@ class RestBarTest {
     )
 
     @Test
-    fun theRestSaysHowLongIsLeftAndOffersMoreTimeOrNone() {
+    fun theRestSaysHowLongIsLeftAndOffersLessTimeMoreTimeOrNone() {
+        var subtracted = 0
         var added = 0
         var skipped = 0
         composeTestRule.setContent {
-            TrainrTheme { RestBar(rest = rest, onAddTime = { added++ }, onSkip = { skipped++ }) }
+            TrainrTheme {
+                RestBar(
+                    rest = rest,
+                    onAddTime = { added++ },
+                    onSkip = { skipped++ },
+                    onSubtractTime = { subtracted++ }
+                )
+            }
         }
 
-        composeTestRule.onNodeWithText("1:12").assertIsDisplayed()
+        // The face keeps its width: minutes always two digits.
+        composeTestRule.onNodeWithText("01:12").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(string(R.string.rest_remaining, "1:12"))
             .assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.rest_subtract_time_description))
+            .performClick()
         composeTestRule.onNodeWithContentDescription(string(R.string.rest_add_time_description))
             .performClick()
         composeTestRule.onNodeWithContentDescription(string(R.string.rest_skip_description))
             .performClick()
 
+        assertThat(subtracted).isEqualTo(1)
         assertThat(added).isEqualTo(1)
         assertThat(skipped).isEqualTo(1)
     }
@@ -69,7 +81,7 @@ class RestBarTest {
             }
         }
 
-        composeTestRule.onNodeWithText("1:12").assertIsDisplayed()
+        composeTestRule.onNodeWithText("01:12").assertIsDisplayed()
         composeTestRule.onNodeWithText(string(R.string.rest_skip)).assertIsDisplayed()
 
         resting = false

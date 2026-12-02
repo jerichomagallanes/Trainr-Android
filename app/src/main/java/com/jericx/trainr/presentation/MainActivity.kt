@@ -73,6 +73,8 @@ import com.jericx.trainr.presentation.unstuck.FINISH_EARLY_REQUEST
 import com.jericx.trainr.presentation.unstuck.GUIDE_REQUEST
 import com.jericx.trainr.presentation.unstuck.NoteSavedRoute
 import com.jericx.trainr.presentation.unstuck.PreferencesRoute
+import com.jericx.trainr.presentation.editing.ExerciseDetailScreen
+import com.jericx.trainr.presentation.editing.ExerciseDetailViewModel
 import com.jericx.trainr.presentation.editing.editWorkoutGraph
 import com.jericx.trainr.presentation.unstuck.adjustGraph
 import com.jericx.trainr.presentation.unstuck.feedback.HOW_TO_REQUEST
@@ -660,6 +662,9 @@ fun AppContent(
                                 )
                             )
                         },
+                        onOpenExercise = { key ->
+                            navController.navigate(Screen.WorkoutExercise.createRoute(key))
+                        },
                         finishEarlyRequested = finishEarlyRequested,
                         onFinishEarlyHandled = {
                             entry.savedStateHandle[FINISH_EARLY_REQUEST] = false
@@ -668,6 +673,21 @@ fun AppContent(
                         onHowToHandled = { entry.savedStateHandle[HOW_TO_REQUEST] = null },
                         guideRequested = guideRequested,
                         onGuideHandled = { entry.savedStateHandle[GUIDE_REQUEST] = false }
+                    )
+                }
+
+                composable(
+                    route = Screen.WorkoutExercise.route,
+                    arguments = listOf(
+                        navArgument(Screen.ExerciseDetail.ARG_EXERCISE_KEY) { type = NavType.StringType }
+                    )
+                ) {
+                    val detail: ExerciseDetailViewModel = hiltViewModel()
+                    val state by detail.uiState.collectAsStateWithLifecycle()
+                    ExerciseDetailScreen(
+                        state = state,
+                        allowsChanges = false,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

@@ -3,6 +3,7 @@ package com.jericx.trainr.presentation.workout.components
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jericx.trainr.R
@@ -46,7 +47,7 @@ class ExerciseSetTableUiTest {
             )
         )
 
-        composeTestRule.onNodeWithText(string(R.string.previous_column)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.previous_column)).assertIsDisplayed()
         composeTestRule.onNodeWithText("20kg × 12").assertIsDisplayed()
     }
 
@@ -66,7 +67,7 @@ class ExerciseSetTableUiTest {
     fun noHistoryMeansNoColumn() {
         setTable(previousSets = emptyList())
 
-        composeTestRule.onNodeWithText(string(R.string.previous_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.previous_column)).assertDoesNotExist()
     }
 
     @Test
@@ -98,7 +99,7 @@ class ExerciseSetTableUiTest {
             }
         }
 
-        composeTestRule.onNodeWithText(string(R.string.set_column)).assertDoesNotExist()
-        composeTestRule.onNodeWithText(string(R.string.reps_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.set_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.reps_column)).assertDoesNotExist()
     }
 }
