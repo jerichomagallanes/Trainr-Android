@@ -47,10 +47,12 @@ fun RestBar(
     val colors = MaterialTheme.trainrColors
     val remaining = stringResource(R.string.rest_remaining, rest.display)
 
+    // On the card surface, so the filled -15/+15 stand out from it in both
+    // themes: in dark, the raised surface is their own fill.
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.surfaceRaised)
+            .background(colors.surfaceCard)
     ) {
         Box(
             modifier = Modifier
@@ -94,7 +96,7 @@ fun RestBar(
             RestAction(
                 text = stringResource(R.string.rest_subtract_time),
                 description = stringResource(R.string.rest_subtract_time_description),
-                fill = colors.surfacePage,
+                fill = colors.surfaceControl,
                 ink = colors.onSurface,
                 onClick = onSubtractTime,
                 modifier = Modifier.weight(1f)
@@ -102,7 +104,7 @@ fun RestBar(
             RestAction(
                 text = stringResource(R.string.rest_add_time),
                 description = stringResource(R.string.rest_add_time_description),
-                fill = colors.surfacePage,
+                fill = colors.surfaceControl,
                 ink = colors.onSurface,
                 onClick = onAddTime,
                 modifier = Modifier.weight(1f)
@@ -110,7 +112,8 @@ fun RestBar(
             RestAction(
                 text = stringResource(R.string.rest_skip),
                 description = stringResource(R.string.rest_skip_description),
-                fill = colors.brand,
+                // Brand under a label counts as large text, as on the primary button.
+                fill = colors.brandLarge,
                 ink = colors.onBrand,
                 onClick = onSkip,
                 modifier = Modifier.weight(1f)

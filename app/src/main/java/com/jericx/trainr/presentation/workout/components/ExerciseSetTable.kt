@@ -410,7 +410,7 @@ private fun SetTick(
             .padding(start = Spacing.extraSmall)
             .size(size)
             .clip(MaterialTheme.shapes.small)
-            .background(if (isCompleted) colors.statusDone else colors.surfaceRaised)
+            .background(if (isCompleted) colors.statusDone else colors.surfaceControl)
             .then(
                 if (isLocked) {
                     Modifier.semantics { contentDescription = description }
@@ -439,7 +439,7 @@ private fun AddSetButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = ADD_SET_HEIGHT)
             .clip(MaterialTheme.shapes.medium)
-            .background(colors.surfaceRaised)
+            .background(colors.surfaceControl)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

@@ -416,7 +416,8 @@ private fun FinishButton(onClick: () -> Unit) {
             .padding(end = Spacing.tight)
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(colors.brand)
+            // Brand under a label counts as large text, as on the primary button.
+            .background(colors.brandLarge)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = FINISH_HEIGHT)
             .padding(horizontal = Spacing.card),
@@ -479,7 +480,7 @@ private fun DiscardButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = ComponentHeight.Medium)
             .clip(MaterialTheme.shapes.medium)
-            .background(colors.surfaceRaised)
+            .background(colors.surfaceControl)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

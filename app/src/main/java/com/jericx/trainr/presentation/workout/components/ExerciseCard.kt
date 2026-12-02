@@ -203,7 +203,7 @@ private fun RestChip(
         Row(
             modifier = Modifier
                 .clip(MaterialTheme.shapes.medium)
-                .background(colors.surfaceRaised)
+                .background(colors.surfaceControl)
                 .then(
                     if (isReadOnly) {
                         Modifier.clearAndSetSemantics { contentDescription = label }
