@@ -43,7 +43,11 @@ class ExerciseDetailScreenTest {
     private var deleted = 0
     private var edited = 0
 
-    private fun setScreen(state: ExerciseDetailUiState, offer: ExerciseOffer? = null) {
+    private fun setScreen(
+        state: ExerciseDetailUiState,
+        offer: ExerciseOffer? = null,
+        allowsChanges: Boolean = true
+    ) {
         composeTestRule.setContent {
             TrainrTheme {
                 ExerciseDetailScreen(
@@ -51,7 +55,8 @@ class ExerciseDetailScreenTest {
                     offer = offer,
                     onAccept = { accepted++ },
                     onEdit = { edited++ },
-                    onDelete = { deleted++ }
+                    onDelete = { deleted++ },
+                    allowsChanges = allowsChanges
                 )
             }
         }
@@ -165,6 +170,20 @@ class ExerciseDetailScreenTest {
     @Test
     fun aMovementOfTheirOwnTheyHaveDeletedIsOnlyItsHistory() {
         setScreen(bench.copy(isOwn = true, canChange = false, name = "Landmine twist", steps = emptyList()))
+
+        composeTestRule.onNodeWithText(string(R.string.own_no_how_to)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(string(R.string.own_edit).uppercase()).assertDoesNotExist()
+        composeTestRule.onNodeWithText(string(R.string.own_delete)).assertDoesNotExist()
+    }
+
+    // Opened from a workout, the page is there to read: changing one of their
+    // own movements is the editor's to offer.
+    @Test
+    fun openedFromAWorkoutTheirOwnMovementIsOnlyToRead() {
+        setScreen(
+            bench.copy(isOwn = true, canChange = true, name = "Landmine twist", steps = emptyList()),
+            allowsChanges = false
+        )
 
         composeTestRule.onNodeWithText(string(R.string.own_no_how_to)).assertIsDisplayed()
         composeTestRule.onNodeWithText(string(R.string.own_edit).uppercase()).assertDoesNotExist()

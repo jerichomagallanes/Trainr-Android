@@ -143,8 +143,10 @@ class ExerciseCardTest {
     fun aRestOfNoneReadsAsOff() {
         setCard(intervals.copy(restSeconds = 0))
 
-        composeTestRule.onNodeWithText(string(R.string.rest_chip_format, string(R.string.rest_off)))
-            .assertIsDisplayed()
+        // Read out as the control it is: what the rest is, and that it changes.
+        composeTestRule.onNodeWithContentDescription(
+            string(R.string.rest_change_description, string(R.string.rest_off))
+        ).assertIsDisplayed()
     }
 
     // On a record the rest is said and not offered for change.
