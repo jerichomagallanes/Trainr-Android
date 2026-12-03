@@ -16,7 +16,9 @@ import com.jericx.trainr.R
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.repository.AdjustmentRepository
 import com.jericx.trainr.domain.repository.UserRepository
+import com.jericx.trainr.domain.time.Countdown
 import com.jericx.trainr.domain.time.ElapsedClock
+import com.jericx.trainr.domain.time.TimerAlarm
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.ActualOrigin
 import com.jericx.trainr.domain.unstuck.AdjustmentProposal
@@ -32,7 +34,6 @@ import com.jericx.trainr.domain.unstuck.UndoResult
 import com.jericx.trainr.domain.unstuck.FinishKind
 import com.jericx.trainr.domain.unstuck.SessionOutcome
 import com.jericx.trainr.presentation.workout.model.ExerciseUi
-import com.jericx.trainr.presentation.workout.model.isOn
 import com.jericx.trainr.presentation.workout.model.derivedExerciseCount
 import com.jericx.trainr.presentation.workout.model.remainingMinutes
 import com.jericx.trainr.presentation.workout.model.visibleExercises
@@ -114,7 +115,8 @@ class RoutineDetailViewModelTest {
         adjustments: AdjustmentRepository = emptyAdjustments(),
         allowance: AdjustmentAllowance = FakeAllowance(),
         clock: ElapsedClock = TestClock(testScheduler),
-        wallClock: WallClock = TestWallClock()
+        wallClock: WallClock = TestWallClock(),
+        timerAlarm: TimerAlarm = RecordingTimerAlarm()
     ) = RoutineDetailViewModel(
         SavedStateHandle(
             mapOf(
@@ -127,7 +129,8 @@ class RoutineDetailViewModelTest {
         allowance,
         SampleWorkoutData.catalog,
         clock,
-        wallClock
+        wallClock,
+        timerAlarm
     )
 
     // A week that is over turns its days into records, so a fixture meant to be
@@ -153,6 +156,11 @@ class RoutineDetailViewModelTest {
         uiState.value.routine.exercises.first { it.position == position }
 
     private fun RoutineDetailViewModel.isCompleted(position: Int) = exercise(position).isCompleted
+
+    // The one way a movement is done now: every one of its sets ticked.
+    private fun RoutineDetailViewModel.tickAll(position: Int) {
+        exercise(position).sets.forEach { updateSet(position, it.copy(isCompleted = true)) }
+    }
 
     // Cardio & Core is the week's second workout day even though its dayNumber is 3 (Wednesday)
     @Test
@@ -243,217 +251,6 @@ class RoutineDetailViewModelTest {
         assertThat(viewModel.uiState.value.routine.isComplete).isTrue()
     }
 
-    // The card's minutes are the timer's length, whatever the estimate says they are.
-    private fun RoutineDetailViewModel.seconds(position: Int) = exercise(position).minutes * 60
-
-    @Test
-    fun startingATimerCountsDownFromTheExerciseDuration() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2))
-
-        advanceTimeBy(3_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2) - 3)
-    }
-
-    @Test
-    fun pausingHoldsTheCountdownWhereItIs() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.pauseTimer()
-        advanceTimeBy(10_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2) - 3)
-        assertThat(viewModel.uiState.value.timer?.isRunning).isFalse()
-    }
-
-    @Test
-    fun resumingCarriesOnFromWhereItPaused() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.pauseTimer()
-        viewModel.resumeTimer()
-        advanceTimeBy(2_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2) - 5)
-        assertThat(viewModel.uiState.value.timer?.isRunning).isTrue()
-    }
-
-    @Test
-    fun resettingReturnsToTheFullIntervalAndHoldsItThere() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(30_000)
-        runCurrent()
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2) - 30)
-
-        viewModel.resetTimer()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2))
-        assertThat(viewModel.uiState.value.timer?.isRunning).isFalse()
-    }
-
-    @Test
-    fun aResetTimerDoesNotTickUntilItIsResumed() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(30_000)
-        runCurrent()
-        viewModel.resetTimer()
-        advanceTimeBy(10_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2))
-
-        viewModel.resumeTimer()
-        advanceTimeBy(3_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(viewModel.seconds(2) - 3)
-    }
-
-    @Test
-    fun resettingWithNoTimerRunningChangesNothing() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.resetTimer()
-
-        assertThat(viewModel.uiState.value.timer).isNull()
-    }
-
-    @Test
-    fun stoppingClearsTheTimerWithoutCompletingTheExercise() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.stopTimer()
-
-        assertThat(viewModel.uiState.value.timer).isNull()
-        assertThat(viewModel.isCompleted(2)).isFalse()
-    }
-
-    // Running out is not somebody doing the work, and the numbers it used to
-    // write became next week's anchor.
-    @Test
-    fun theCountdownReachingZeroLogsNothingOnAnExerciseCountedInReps() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
-        runCurrent()
-
-        assertThat(viewModel.isCompleted(4)).isFalse()
-        val sets = viewModel.exercise(4).sets
-        assertThat(sets.none { it.isCompleted }).isTrue()
-        assertThat(sets.mapNotNull { it.actualReps }).isEmpty()
-        assertThat(sets.mapNotNull { it.actualWeightKg }).isEmpty()
-        assertThat(sets.mapNotNull { it.actualSeconds }).isEmpty()
-    }
-
-    @Test
-    fun theCountdownReachingZeroEndsAtZeroRatherThanDisappearing() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
-        runCurrent()
-
-        val timer = viewModel.uiState.value.timer
-        assertThat(timer?.isFinished).isTrue()
-        assertThat(timer?.isRunning).isFalse()
-        assertThat(timer?.remainingSeconds).isEqualTo(0)
-    }
-
-    // A screen that was away for the end has nothing to catch up on: a haptic
-    // and a tone minutes late belong to no countdown the person can see.
-    @Test
-    fun theEndOfACountdownNobodyWasWatchingIsNotKeptForLater() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
-        advanceUntilIdle()
-
-        val alerts = mutableListOf<Unit>()
-        val collecting = launch { viewModel.timerFinished.toList(alerts) }
-        advanceUntilIdle()
-
-        assertThat(alerts).isEmpty()
-        collecting.cancel()
-    }
-
-    @Test
-    fun theEndOfTheCountdownIsAnnouncedOnce() = runTest {
-        val viewModel = loadedViewModel()
-        val alerts = mutableListOf<Unit>()
-        val collecting = launch { viewModel.timerFinished.toList(alerts) }
-
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L)
-        advanceUntilIdle()
-
-        assertThat(alerts).hasSize(1)
-        collecting.cancel()
-    }
-
-    // A span of time is what the countdown measured, so it may fill that set
-    // and nothing else. The tick is still the person's.
-    // The minutes on the card are the whole block rounded up; counting those
-    // down would log a hold nobody held.
-    @Test
-    fun aTimedSetIsCountedDownForTheHoldItAsksFor() = runTest {
-        val viewModel = loadedViewModel(dayNumber = 1, repository = repositoryWith(timedPlan))
-
-        viewModel.startTimer(viewModel.exercise(1))
-
-        assertThat(viewModel.uiState.value.timer?.totalSeconds).isEqualTo(HOLD_SECONDS)
-        assertThat(viewModel.seconds(1)).isGreaterThan(HOLD_SECONDS)
-    }
-
-    @Test
-    fun theCountdownReachingZeroLogsTheTimeItMeasuredOnATimedSet() = runTest {
-        val repository = repositoryWith(timedPlan)
-        val viewModel = loadedViewModel(dayNumber = 1, repository = repository)
-
-        viewModel.startTimer(viewModel.exercise(1))
-        advanceTimeBy(viewModel.seconds(1) * 1_000L)
-        advanceUntilIdle()
-
-        val set = viewModel.exercise(1).sets.single()
-        assertThat(set.actualSeconds).isEqualTo(HOLD_SECONDS)
-        assertThat(set.actualOrigin).isEqualTo(ActualOrigin.MEASURED)
-        assertThat(set.isCompleted).isFalse()
-        assertThat(viewModel.isCompleted(1)).isFalse()
-        coVerify { repository.updateExerciseSet(match { it.actualSeconds != null }, 50) }
-    }
-
-    @Test
-    fun aTimedExerciseOfSeveralSetsIsLeftAloneWhenTheCountdownEnds() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(viewModel.seconds(2) * 1_000L)
-        advanceUntilIdle()
-
-        assertThat(viewModel.exercise(2).sets.mapNotNull { it.actualSeconds }).isEmpty()
-        assertThat(viewModel.isCompleted(2)).isFalse()
-    }
-
     private val timedPlan = WeeklyWorkoutPlan(
         id = 9,
         userId = 1,
@@ -485,282 +282,39 @@ class RoutineDetailViewModelTest {
         )
     )
 
+    // A note asking how a movement is done opens that movement's own page,
+    // found by its key in today's session.
     @Test
-    fun theCountdownKeepsRunningRightUpToTheLastSecond() = runTest {
-        val viewModel = loadedViewModel()
+    fun aGuidanceNoteOpensThePageOfTheExerciseItNames() = runTest {
+        val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(storedPlan))
+        advanceUntilIdle()
+        val opened = mutableListOf<String>()
+        val collecting = launch { viewModel.exerciseRequests.toList(opened) }
 
-        viewModel.startTimer(viewModel.exercise(4))
-        advanceTimeBy(viewModel.seconds(4) * 1_000L - 1_000L)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(1)
-        assertThat(viewModel.isCompleted(4)).isFalse()
-    }
-
-    @Test
-    fun startingAnotherExerciseReplacesTheRunningTimer() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.startTimer(viewModel.exercise(3))
-        advanceTimeBy(1_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.position).isEqualTo(3)
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds).isEqualTo(299)
-    }
-
-    @Test
-    fun tickingTheExerciseOffClearsItsTimer() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.toggleExercise(2)
-        advanceTimeBy(5_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer).isNull()
-        assertThat(viewModel.isCompleted(2)).isTrue()
-    }
-
-    // Time off the screen is still time: a countdown is a span of wall clock,
-    // not a count of the ticks the process managed to run.
-    @Test
-    fun aCountdownTheDeviceSleptThroughComesBackToWhatIsReallyLeft() = runTest {
-        val clock = TestClock(testScheduler)
-        val viewModel = loadedViewModel(clock = clock)
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        clock.skewMillis += 25_000
-        advanceTimeBy(1_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer?.remainingSeconds)
-            .isEqualTo(viewModel.seconds(2) - 29)
-        assertThat(viewModel.uiState.value.timer?.isRunning).isTrue()
-    }
-
-    @Test
-    fun aCountdownThatRanOutWhileTheScreenWasAwayReadsAsFinishedRatherThanFrozen() = runTest {
-        val clock = TestClock(testScheduler)
-        val viewModel = loadedViewModel(
-            dayNumber = 1,
-            repository = repositoryWith(timedPlan),
-            clock = clock
-        )
-
-        viewModel.startTimer(viewModel.exercise(1))
-        advanceTimeBy(3_000)
-        runCurrent()
-        clock.skewMillis += HOLD_SECONDS * 1_000L
-        advanceTimeBy(1_000)
-        runCurrent()
-
-        val timer = viewModel.uiState.value.timer
-        assertThat(timer?.isFinished).isTrue()
-        assertThat(timer?.isRunning).isFalse()
-        assertThat(timer?.remainingSeconds).isEqualTo(0)
-    }
-
-    // A countdown belongs to the exercise it was started on, not to the place
-    // that exercise held: an adjustment can leave another movement there.
-    @Test
-    fun anExerciseReplacedUnderTheCountdownTakesItWithIt() = runTest {
-        val substituted = timedPlan.copy(
-            workoutDays = timedPlan.workoutDays.map { day ->
-                day.copy(
-                    exercises = day.exercises.map {
-                        it.copy(id = 51, exerciseKey = "side_plank", name = "Side Plank")
-                    }
-                )
-            }
-        )
-        val repository = mockk<UserRepository>(relaxed = true).also {
-            coEvery { it.getCurrentUser() } returns UserProfile(id = 1)
-            every { it.getWeeklyWorkoutPlans(1) } returns
-                flowOf(listOf(timedPlan)) andThen flowOf(listOf(substituted))
-        }
-        val viewModel = loadedViewModel(dayNumber = 1, repository = repository)
-
-        viewModel.startTimer(viewModel.exercise(1))
-        viewModel.refresh()
-        advanceTimeBy(HOLD_SECONDS * 1_000L)
+        viewModel.showHowToFor("goblet_squat")
+        viewModel.showHowToFor("not_in_today")
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.timer).isNull()
-        val set = viewModel.exercise(1).sets.single()
-        assertThat(set.actualSeconds).isNull()
-        assertThat(set.actualOrigin).isNotEqualTo(ActualOrigin.MEASURED)
-        coVerify(exactly = 0) {
-            repository.updateExerciseSet(match { it.actualSeconds != null }, any())
-        }
-    }
-
-    // Ticking the set is the natural end of a hold, and it must take the
-    // countdown with it: nothing may go on running once its controls are gone.
-    @Test
-    fun tickingTheSetStopsTheCountdownAndLeavesNothingBehind() = runTest {
-        val viewModel = loadedViewModel(dayNumber = 1, repository = repositoryWith(timedPlan))
-        val alerts = mutableListOf<Unit>()
-        val collecting = launch { viewModel.timerFinished.toList(alerts) }
-
-        viewModel.startTimer(viewModel.exercise(1))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.updateSet(1, viewModel.exercise(1).sets.single().copy(isCompleted = true))
-        advanceTimeBy(HOLD_SECONDS * 1_000L)
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.timer).isNull()
-        assertThat(viewModel.isCompleted(1)).isTrue()
-        val set = viewModel.exercise(1).sets.single()
-        assertThat(set.actualSeconds).isNull()
-        assertThat(set.actualOrigin).isNotEqualTo(ActualOrigin.MEASURED)
-        assertThat(alerts).isEmpty()
+        assertThat(opened).containsExactly("goblet_squat")
         collecting.cancel()
     }
 
+    // "Show me how" from the adjust sheet closes the sheet on its way to the page.
     @Test
-    fun untickingAnExerciseLeavesAnotherExercisesTimerAlone() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.toggleExercise(1)
-
-        assertThat(viewModel.uiState.value.timer?.position).isEqualTo(2)
-    }
-
-    @Test
-    fun tutorialsStartClosedAndToggleOpenAndShut() = runTest {
-        val viewModel = loadedViewModel()
-
-        assertThat(viewModel.uiState.value.expandedVideo).isNull()
-
-        viewModel.toggleVideo(2)
-        assertThat(viewModel.uiState.value.expandedVideo?.position).isEqualTo(2)
-
-        viewModel.toggleVideo(2)
-        assertThat(viewModel.uiState.value.expandedVideo).isNull()
-    }
-
-    // The card shows a tutorial only when it is stamped with that card's own
-    // exercise, so a request by key has to carry the identity and not just the place.
-    @Test
-    fun guidanceOpensTheTutorialOnTheExerciseItNames() = runTest {
+    fun showingHowFromTheSheetClosesItAndOpensThePage() = runTest {
         val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(storedPlan))
         advanceUntilIdle()
+        val opened = mutableListOf<String>()
+        val collecting = launch { viewModel.exerciseRequests.toList(opened) }
+        viewModel.openAdjustSheet()
 
-        viewModel.showHowToFor("goblet_squat")
-
-        val named = viewModel.exercise(2)
-        assertThat(viewModel.uiState.value.scrollToPosition).isEqualTo(named.position)
-        with(viewModel.uiState.value) {
-            assertThat((expandedHowTo ?: expandedVideo).isOn(named)).isTrue()
-        }
-    }
-
-    // The player is a WebView living as long as the section is open, so two open at once means two of them
-    @Test
-    fun openingATutorialClosesWhicheverWasOpen() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.toggleVideo(2)
-        viewModel.toggleVideo(3)
-
-        assertThat(viewModel.uiState.value.expandedVideo?.position).isEqualTo(3)
-    }
-
-    // The card went back to naming the original movement while the player under
-    // it went on demonstrating the substitute nobody was doing any more.
-    @Test
-    fun undoingAnAdjustmentTakesTheWithdrawnSubstitutesTutorialWithIt() = runTest {
-        val viewModel = substitutedViewModel()
-        assertThat(viewModel.exercise(2).name).isEqualTo("Dumbbell Step-Ups")
-        viewModel.toggleVideo(2)
-
-        viewModel.undoAdjustment()
+        viewModel.showHowTo(1)
         advanceUntilIdle()
 
-        assertThat(viewModel.exercise(2).name).isEqualTo("Goblet Squats")
-        assertThat(viewModel.uiState.value.expandedVideo).isNull()
+        assertThat(viewModel.uiState.value.showAdjustSheet).isFalse()
+        assertThat(opened).containsExactly("bent_over_row")
+        collecting.cancel()
     }
-
-    @Test
-    fun theRestoredMovementsOwnTutorialStillOpens() = runTest {
-        val viewModel = substitutedViewModel()
-        viewModel.toggleVideo(2)
-        viewModel.undoAdjustment()
-        advanceUntilIdle()
-
-        viewModel.toggleVideo(2)
-
-        assertThat(viewModel.uiState.value.expandedVideo?.exerciseId)
-            .isEqualTo(viewModel.exercise(2).exerciseId)
-    }
-
-    @Test
-    fun anyReloadThatFindsAnotherMovementAtThePositionClosesTheTutorial() = runTest {
-        val viewModel = substitutedViewModel()
-        viewModel.toggleHowTo(2)
-        viewModel.toggleVideo(2)
-
-        viewModel.refresh()
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.expandedHowTo).isNull()
-        assertThat(viewModel.uiState.value.expandedVideo).isNull()
-    }
-
-    @Test
-    fun aReloadLeavesATutorialOnTheMovementThatStayedPutOpen() = runTest {
-        val viewModel = substitutedViewModel()
-        viewModel.toggleVideo(1)
-
-        viewModel.refresh()
-        advanceUntilIdle()
-
-        assertThat(viewModel.exercise(1).name).isEqualTo("Bent-Over Rows")
-        assertThat(viewModel.uiState.value.expandedVideo?.position).isEqualTo(1)
-    }
-
-    // The second position holds a substitute until the adjustment goes, when the
-    // movement it replaced comes back to exactly that place in the day.
-    private fun TestScope.substitutedViewModel(): RoutineDetailViewModel {
-        val adjustments = emptyAdjustments()
-        coEvery { adjustments.getActiveAdjustment(22L) } returns applied() andThen null
-        coEvery { adjustments.undo(5L, any()) } returns UndoResult.Restored(applied(), 0)
-        val repository = mockk<UserRepository>(relaxed = true).also {
-            coEvery { it.getCurrentUser() } returns UserProfile(id = 1)
-            every { it.getWeeklyWorkoutPlans(1) } returns
-                flowOf(listOf(planWithSubstituteInPlace())) andThen flowOf(listOf(storedPlan))
-        }
-        return viewModel(dayNumber = 3, repository = repository, adjustments = adjustments)
-            .also { advanceUntilIdle() }
-    }
-
-    private fun planWithSubstituteInPlace() = storedPlan.copy(
-        workoutDays = storedPlan.workoutDays.map { day ->
-            if (day.id != 22L) {
-                day
-            } else {
-                day.copy(
-                    exercises = listOf(
-                        day.exercises[0],
-                        day.exercises[1].omitting(from = 1),
-                        storedExercise(35, "dumbbell_step_up", "Dumbbell Step-Ups")
-                    )
-                )
-            }
-        }
-    )
 
     @Test
     fun aGuidanceNoteOpensTheSheetOnTheExercisesAndTheReasonsOtherwise() = runTest {
@@ -776,21 +330,6 @@ class RoutineDetailViewModelTest {
 
         assertThat(viewModel.uiState.value.showAdjustSheet).isTrue()
         assertThat(viewModel.uiState.value.isPickingExercise).isFalse()
-    }
-
-    @Test
-    fun completingTheWholeRoutineClearsTheTimer() = runTest {
-        val viewModel = loadedViewModel()
-
-        viewModel.startTimer(viewModel.exercise(2))
-        advanceTimeBy(3_000)
-        runCurrent()
-        viewModel.completeRoutine()
-        advanceTimeBy(5_000)
-        runCurrent()
-
-        assertThat(viewModel.uiState.value.timer).isNull()
-        assertThat(viewModel.uiState.value.routine.isComplete).isTrue()
     }
 
     private fun storedExercise(id: Long, key: String, name: String, done: Boolean = false) =
@@ -905,7 +444,6 @@ class RoutineDetailViewModelTest {
             assertThat(routine.title).isEqualTo("Stored Pull")
             assertThat(isLoaded).isTrue()
             assertThat(dayNumber).isEqualTo(2)
-            assertThat(equipment).containsExactly("Dumbbells")
         }
     }
 
@@ -920,12 +458,12 @@ class RoutineDetailViewModelTest {
     }
 
     @Test
-    fun togglingAnExercisePersistsItAndMarksTheDayInProgress() = runTest {
+    fun tickingEverySetOfAnExercisePersistsItAndMarksTheDayInProgress() = runTest {
         val repository = repositoryWith(storedPlan)
         val viewModel = viewModel(dayNumber = 3, repository = repository)
         advanceUntilIdle()
 
-        viewModel.toggleExercise(1)
+        viewModel.tickAll(1)
         advanceUntilIdle()
 
         coVerify {
@@ -1072,7 +610,7 @@ class RoutineDetailViewModelTest {
         val viewModel = viewModel(repository = repository)
         advanceUntilIdle()
 
-        viewModel.toggleExercise(3)
+        viewModel.setRest(3, 30)
         viewModel.updateSet(3, ExerciseSet(setNumber = 1, targetReps = 12, actualReps = 20))
         viewModel.addSet(3)
         viewModel.deleteSet(3, 1)
@@ -1103,20 +641,6 @@ class RoutineDetailViewModelTest {
         }
     }
 
-    @Test
-    fun tickingASingleExerciseStoresItsPrescribedNumbers() = runTest {
-        val repository = repositoryWith(storedPlan)
-        val viewModel = viewModel(dayNumber = 3, repository = repository)
-        advanceUntilIdle()
-
-        viewModel.toggleExercise(1)
-        advanceUntilIdle()
-
-        coVerify {
-            repository.updateExerciseSet(match { it.actualReps == it.targetReps }, 32L)
-        }
-    }
-
     private fun partialOutcome(dayId: Long = 22L) = SessionOutcome(
         id = 5,
         workoutDayId = dayId,
@@ -1135,7 +659,7 @@ class RoutineDetailViewModelTest {
 
         viewModel.updateSet(1, viewModel.exercise(1).sets.first().copy(actualReps = 9, isCompleted = true))
         advanceUntilIdle()
-        viewModel.askToFinishEarly()
+        viewModel.askToFinish()
         viewModel.finishEarly()
         advanceUntilIdle()
 
@@ -1155,7 +679,7 @@ class RoutineDetailViewModelTest {
         coVerify(exactly = 0) { repository.updateWorkoutExercise(any(), any()) }
         with(viewModel.uiState.value) {
             assertThat(outcome?.finishKind).isEqualTo(FinishKind.PARTIAL)
-            assertThat(isConfirmingFinishEarly).isFalse()
+            assertThat(isConfirmingFinish).isFalse()
             assertThat(routine.exercises.count { it.isCompleted }).isEqualTo(0)
         }
     }
@@ -1168,27 +692,28 @@ class RoutineDetailViewModelTest {
         val viewModel = viewModel(dayNumber = 3, repository = repository, adjustments = adjustments)
         advanceUntilIdle()
 
-        viewModel.askToFinishEarly()
+        viewModel.askToFinish()
         viewModel.finishEarly()
         advanceUntilIdle()
 
         with(viewModel.uiState.value) {
             assertThat(saveFailed).isTrue()
             assertThat(outcome).isNull()
-            assertThat(isConfirmingFinishEarly).isTrue()
+            // The question was answered: what is left on screen is the failure.
+            assertThat(isConfirmingFinish).isFalse()
         }
         coVerify {
             repository.updateWorkoutDay(match { it.id == 22L && it.status == WorkoutStatus.COMPLETED }, 7L)
             repository.updateWorkoutDay(match { it.id == 22L && it.status == WorkoutStatus.NOT_STARTED }, 7L)
         }
 
-        viewModel.retryFinishEarly()
+        viewModel.finishEarly()
         advanceUntilIdle()
 
         with(viewModel.uiState.value) {
             assertThat(saveFailed).isFalse()
             assertThat(outcome?.finishKind).isEqualTo(FinishKind.PARTIAL)
-            assertThat(isConfirmingFinishEarly).isFalse()
+            assertThat(isConfirmingFinish).isFalse()
         }
         coVerify(exactly = 2) { adjustments.saveOutcome(any()) }
     }
@@ -1280,22 +805,6 @@ class RoutineDetailViewModelTest {
         }
         assertThat(viewModel.uiState.value.outcome).isNull()
         assertThat(viewModel.uiState.value.hasRemainingWork).isTrue()
-    }
-
-    @Test
-    fun tickingAnExerciseOnAFinishedEarlyDayReopensIt() = runTest {
-        val repository = repositoryWith(storedPlan)
-        val adjustments = emptyAdjustments()
-        val viewModel = finishedEarlyViewModel(repository, adjustments)
-
-        viewModel.toggleExercise(2)
-        advanceUntilIdle()
-
-        coVerify { adjustments.deleteOutcome(22L) }
-        coVerify {
-            repository.updateWorkoutDay(match { it.id == 22L && it.status == WorkoutStatus.IN_PROGRESS }, 7L)
-        }
-        assertThat(viewModel.uiState.value.outcome).isNull()
     }
 
     @Test
@@ -1391,6 +900,30 @@ class RoutineDetailViewModelTest {
         coVerify(exactly = 1) { repository.getWeeklyWorkoutPlans(1) }
     }
 
+    // Ticking some sets, never a whole movement, is the case that went wrong:
+    // the movement's own box was never written, so only the sets held the
+    // ticks, and starting over left them on the record.
+    @Test
+    fun startingOverAfterAFewTickedSetsUnticksThemOnTheRecord() = runTest {
+        val written = mutableListOf<ExerciseSet>()
+        val repository = repositoryWith(storedPlan).also {
+            coEvery { it.updateExerciseSet(any(), any()) } answers { written += firstArg<ExerciseSet>() }
+        }
+        val viewModel = viewModel(dayNumber = 3, repository = repository)
+        advanceUntilIdle()
+        val first = viewModel.exercise(1).sets.first()
+        viewModel.updateSet(1, first.copy(actualReps = 12, actualWeightKg = 20f, isCompleted = true))
+        advanceUntilIdle()
+
+        viewModel.clearProgress()
+        advanceUntilIdle()
+
+        val stored = written.last { it.id == first.id }
+        assertThat(stored.isCompleted).isFalse()
+        assertThat(stored.actualReps).isNull()
+        assertThat(stored.actualWeightKg).isNull()
+    }
+
     private fun planWithKeptSubstitute() = storedPlan.copy(
         workoutDays = storedPlan.workoutDays.map { day ->
             if (day.id != 22L) {
@@ -1438,7 +971,7 @@ class RoutineDetailViewModelTest {
         val adjustments = emptyAdjustments()
         val viewModel = finishedEarlyViewModel(adjustments = adjustments)
 
-        viewModel.toggleExercise(1)
+        viewModel.tickAll(1)
         advanceUntilIdle()
         viewModel.finishEarly()
         advanceUntilIdle()
@@ -1605,7 +1138,7 @@ class RoutineDetailViewModelTest {
         val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(adjustedPlan()))
         advanceUntilIdle()
 
-        viewModel.toggleExercise(1)
+        viewModel.tickAll(1)
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.routine.isComplete).isTrue()
@@ -1618,29 +1151,6 @@ class RoutineDetailViewModelTest {
         assertThat(day.derivedExerciseCount()).isLessThan(day.exerciseCount)
         assertThat(day.remainingMinutes(UserProfile(id = 1), SampleWorkoutData.catalog))
             .isLessThan(day.duration)
-    }
-
-    // One estimate for the header, the plan card and the per-exercise minutes,
-    // adjusted or not: a stale stored duration is never what the screen shows.
-    @Test
-    fun theHeaderAndThePlanCardAgreeOnTheMinutes() = runTest {
-        val plan = adjustedPlan()
-        val day = plan.workoutDays.first { it.id == 22L }
-        val card = WeeklyPlanViewModel.stateFor(
-            plan = plan,
-            user = UserProfile(id = 1),
-            catalog = SampleWorkoutData.catalog
-        ).days.first { it.day.id == 22L }
-
-        val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(plan))
-        advanceUntilIdle()
-
-        val header = checkNotNull(viewModel.uiState.value.totalMinutes)
-        assertThat(header).isEqualTo(card.minutes)
-        assertThat(header).isEqualTo(day.remainingMinutes(UserProfile(id = 1), SampleWorkoutData.catalog))
-        assertThat(header).isNotEqualTo(day.duration)
-        assertThat(viewModel.uiState.value.routine.exercises.map { it.minutes })
-            .isNotEqualTo(day.visibleExercises.map { it.durationMinutes })
     }
 
     // The cards and the review print the day's own names, and one screen may
@@ -1854,10 +1364,7 @@ class RoutineDetailViewModelTest {
         )
         advanceUntilIdle()
 
-        with(viewModel.uiState.value) {
-            assertThat(dateMillis).isEqualTo(WorkoutWeek.dateOfDay(created, 3))
-            assertThat(isReadOnly).isFalse()
-        }
+        assertThat(viewModel.uiState.value.isReadOnly).isFalse()
     }
 
     // Nothing re-reads the date while the screen stays composed, so the week it
@@ -1918,15 +1425,14 @@ class RoutineDetailViewModelTest {
         val before = viewModel.uiState.value
         val set = viewModel.exercise(1).sets.first()
 
-        viewModel.toggleExercise(1)
         viewModel.updateSet(1, set.copy(actualReps = 9, isCompleted = true))
+        viewModel.setRest(1, 30)
         viewModel.addSet(1)
         viewModel.deleteSet(1, set.setNumber)
         viewModel.completeRoutine()
-        viewModel.askToFinishEarly()
+        viewModel.askToFinish()
         viewModel.finishEarly()
         viewModel.clearProgress()
-        viewModel.startTimer(viewModel.exercise(1))
         viewModel.openAdjustSheet()
         viewModel.openExercisePicker()
         viewModel.undoAdjustment()
@@ -1943,6 +1449,74 @@ class RoutineDetailViewModelTest {
             adjustments.deleteOutcome(any())
             adjustments.undo(any(), any())
         }
+    }
+
+    @Test
+    fun aRestChosenOnTheScreenIsStoredAsTheExercisesOwn() = runTest {
+        val repository = repositoryWith(storedPlan)
+        val viewModel = viewModel(dayNumber = 3, repository = repository)
+        advanceUntilIdle()
+
+        viewModel.setRest(1, 45)
+        advanceUntilIdle()
+
+        coVerify { repository.updateWorkoutExercise(match { it.id == 32L && it.restTime == 45 }, 22L) }
+        assertThat(viewModel.exercise(1).restSeconds).isEqualTo(45)
+    }
+
+    // Finish asks what to do with the sets left. With none left the day has
+    // finished itself, and there is nothing to ask.
+    @Test
+    fun finishAsksOnlyWhileSetsAreLeft() = runTest {
+        val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(storedPlan))
+        advanceUntilIdle()
+
+        viewModel.askToFinish()
+        assertThat(viewModel.uiState.value.isConfirmingFinish).isTrue()
+        assertThat(viewModel.uiState.value.routine.untickedSetCount).isEqualTo(4)
+
+        viewModel.keepTraining()
+        assertThat(viewModel.uiState.value.isConfirmingFinish).isFalse()
+
+        viewModel.completeRoutine()
+        advanceUntilIdle()
+        viewModel.askToFinish()
+        assertThat(viewModel.uiState.value.isConfirmingFinish).isFalse()
+    }
+
+    @Test
+    fun loggingTheRestAsPrescribedAnswersTheQuestionAndSavesTheWholeDay() = runTest {
+        val adjustments = emptyAdjustments()
+        val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(storedPlan), adjustments = adjustments)
+        advanceUntilIdle()
+
+        viewModel.askToFinish()
+        viewModel.completeRoutine()
+        advanceUntilIdle()
+
+        with(viewModel.uiState.value) {
+            assertThat(isConfirmingFinish).isFalse()
+            assertThat(routine.isComplete).isTrue()
+            assertThat(outcome?.finishKind).isEqualTo(FinishKind.FULL)
+        }
+    }
+
+    // Saving what was ticked is offered even with nothing ticked: stopping for
+    // today because something hurts saves the day as it stands. Once the day is
+    // saved that way, there is nothing more to save, though it can still be
+    // finished in full.
+    @Test
+    fun savingWhatWasTickedIsOfferedUntilTheDayIsSavedThatWay() = runTest {
+        val viewModel = viewModel(dayNumber = 3, repository = repositoryWith(storedPlan))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.canSaveTicked).isTrue()
+
+        viewModel.finishEarly()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.isFinishedEarly).isTrue()
+        assertThat(viewModel.uiState.value.canSaveTicked).isFalse()
+        assertThat(viewModel.uiState.value.canFinish).isTrue()
     }
 
     private companion object {

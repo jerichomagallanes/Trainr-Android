@@ -73,6 +73,9 @@ import com.jericx.trainr.presentation.unstuck.FINISH_EARLY_REQUEST
 import com.jericx.trainr.presentation.unstuck.GUIDE_REQUEST
 import com.jericx.trainr.presentation.unstuck.NoteSavedRoute
 import com.jericx.trainr.presentation.unstuck.PreferencesRoute
+import com.jericx.trainr.presentation.editing.ExerciseDetailScreen
+import com.jericx.trainr.presentation.editing.ExerciseDetailViewModel
+import com.jericx.trainr.presentation.editing.editWorkoutGraph
 import com.jericx.trainr.presentation.unstuck.adjustGraph
 import com.jericx.trainr.presentation.unstuck.feedback.HOW_TO_REQUEST
 import com.jericx.trainr.presentation.unstuck.feedback.feedbackGraph
@@ -525,6 +528,11 @@ fun AppContent(
                         },
                         onEditLimitations = {
                             navController.navigate(Screen.Limitations.createRoute(edit = true))
+                        },
+                        onBuildOwnClick = if (fromPlan || profileOnly) {
+                            null
+                        } else {
+                            { onboardingViewModel.startWithOwnWeek(onSuccess = weekBuilt) }
                         }
                     )
                 }
@@ -654,6 +662,9 @@ fun AppContent(
                                 )
                             )
                         },
+                        onOpenExercise = { key ->
+                            navController.navigate(Screen.WorkoutExercise.createRoute(key))
+                        },
                         finishEarlyRequested = finishEarlyRequested,
                         onFinishEarlyHandled = {
                             entry.savedStateHandle[FINISH_EARLY_REQUEST] = false
@@ -665,6 +676,21 @@ fun AppContent(
                     )
                 }
 
+                composable(
+                    route = Screen.WorkoutExercise.route,
+                    arguments = listOf(
+                        navArgument(Screen.ExerciseDetail.ARG_EXERCISE_KEY) { type = NavType.StringType }
+                    )
+                ) {
+                    val detail: ExerciseDetailViewModel = hiltViewModel()
+                    val state by detail.uiState.collectAsStateWithLifecycle()
+                    ExerciseDetailScreen(
+                        state = state,
+                        allowsChanges = false,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
                 adjustGraph(
                     navController = navController,
                     adjustmentGate = adjustmentGate,
@@ -673,6 +699,8 @@ fun AppContent(
                 )
 
                 feedbackGraph(navController = navController)
+
+                editWorkoutGraph(navController = navController)
 
                 composable(
                     route = Screen.SessionSaved.route,
@@ -964,6 +992,9 @@ fun AppContent(
                         onCreatePlanClick = {
                             navController.navigate(Screen.Review.createRoute(fromPlan = true))
                         },
+                        // No gate: nothing is written for them, so there is
+                        // nothing here that Pro sells.
+                        onStartOwnWeekClick = { nextWeekViewModel.startOwnWeek() },
                         onAdjustToday = { day, minutes ->
                             navController.navigate(
                                 Screen.Adjust.createRoute(
@@ -976,6 +1007,14 @@ fun AppContent(
                         },
                         onTrainingPreferencesClick = {
                             navController.navigate(Screen.Preferences.route)
+                        },
+                        onEditDay = { day ->
+                            navController.navigate(
+                                Screen.EditWorkout.createRoute(day.dayNumber, day.id)
+                            )
+                        },
+                        onAddWorkout = { dayNumber ->
+                            navController.navigate(Screen.EditWorkout.createRoute(dayNumber))
                         },
                         versionName = versionName,
                         buildNumber = buildNumber,

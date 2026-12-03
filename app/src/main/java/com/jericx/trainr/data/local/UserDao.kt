@@ -64,6 +64,15 @@ interface UserDao {
     @Update
     suspend fun updateWorkoutDay(day: WorkoutDayEntity)
 
+    @Query("UPDATE workout_days SET startedAt = :startedAt WHERE id = :dayId")
+    suspend fun setWorkoutDayStartedAt(dayId: Long, startedAt: Long?)
+
+    @Query("DELETE FROM workout_days WHERE id IN (:dayIds)")
+    suspend fun deleteWorkoutDays(dayIds: List<Long>)
+
+    @Query("UPDATE weekly_workout_plans SET origin = 'CUSTOM', updatedAt = :editedAt WHERE id = :planId")
+    suspend fun markPlanCustom(planId: Long, editedAt: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWorkoutExercise(exercise: WorkoutExerciseEntity): Long
 
@@ -81,6 +90,9 @@ interface UserDao {
 
     @Update
     suspend fun updateWorkoutExercise(exercise: WorkoutExerciseEntity)
+
+    @Query("DELETE FROM workout_exercises WHERE id = :exerciseId")
+    suspend fun deleteWorkoutExercise(exerciseId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExerciseSets(sets: List<ExerciseSetEntity>)
@@ -142,5 +154,91 @@ interface UserDao {
         excludeDayId: Long,
         beforeMillis: Long
     ): List<ExerciseSetEntity>
+
+    // Every set of one movement that was actually performed, newest session
+    // first. A ticked set with nothing typed logged its prescription, which is
+    // the rule progression reads it by, so the target stands in for the number.
+    // Omitted sets were never part of the session they were cut from.
+    @Query(
+        """
+        SELECT wd.id AS dayId, wd.title AS dayTitle, wd.dayNumber AS dayNumber,
+            p.weekNumber AS weekNumber, p.startDateMillis AS weekStartMillis,
+            p.createdAt AS weekCreatedAt, we.measure AS measure, es.setNumber AS setNumber,
+            COALESCE(es.actualReps, es.targetReps) AS reps,
+            COALESCE(es.actualWeightKg, es.targetWeightKg) AS weightKg,
+            COALESCE(es.actualSeconds, es.targetSeconds) AS seconds
+        FROM exercise_sets es
+        JOIN workout_exercises we ON es.workoutExerciseId = we.id
+        JOIN workout_days wd ON we.workoutDayId = wd.id
+        JOIN weekly_workout_plans p ON wd.weeklyPlanId = p.id
+        WHERE p.userId = :userId
+          AND we.exerciseKey = :exerciseKey
+          AND es.isCompleted = 1
+          AND es.omittedBy IS NULL
+        ORDER BY p.weekNumber DESC, wd.dayNumber DESC, we.id, es.setNumber
+        """
+    )
+    suspend fun getPerformedSets(userId: Long, exerciseKey: String): List<PerformedSetRow>
+
+    // The movements trained most recently, each once. Ordered by the week and
+    // day they sit in rather than by a clock: a day's date is the plan's.
+    @Query(
+        """
+        SELECT we.exerciseKey FROM workout_exercises we
+        JOIN workout_days wd ON we.workoutDayId = wd.id
+        JOIN weekly_workout_plans p ON wd.weeklyPlanId = p.id
+        WHERE p.userId = :userId
+          AND EXISTS (
+              SELECT 1 FROM exercise_sets es
+              WHERE es.workoutExerciseId = we.id AND es.isCompleted = 1
+          )
+        GROUP BY we.exerciseKey
+        ORDER BY MAX(p.weekNumber * 10 + wd.dayNumber) DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentExerciseKeys(userId: Long, limit: Int): List<String>
+
+    @Insert
+    suspend fun insertCustomExercise(exercise: CustomExerciseEntity): Long
+
+    @Query("SELECT * FROM custom_exercises ORDER BY name COLLATE NOCASE, id")
+    suspend fun getCustomExercises(): List<CustomExerciseEntity>
+
+    @Query("UPDATE custom_exercises SET retiredAt = :retiredAt WHERE exerciseKey = :key")
+    suspend fun retireCustomExercise(key: String, retiredAt: Long)
+
+    // Only one still on the list: a deleted movement is not changed.
+    @Query(
+        "UPDATE custom_exercises SET name = :name, equipment = :equipment, " +
+            "primaryMuscle = :primaryMuscle, measure = :measure " +
+            "WHERE exerciseKey = :key AND retiredAt IS NULL"
+    )
+    suspend fun updateCustomExercise(
+        key: String,
+        name: String,
+        equipment: String,
+        primaryMuscle: String,
+        measure: String
+    ): Int
+
+    @Query("UPDATE workout_exercises SET name = :name WHERE exerciseKey = :key")
+    suspend fun renameWorkoutExercises(key: String, name: String)
+
+    @Query("SELECT COUNT(*) FROM workout_exercises WHERE exerciseKey = :key")
+    suspend fun countWorkoutExercisesWith(key: String): Int
 }
 
+data class PerformedSetRow(
+    val dayId: Long,
+    val dayTitle: String,
+    val dayNumber: Int,
+    val weekNumber: Int,
+    val weekStartMillis: Long?,
+    val weekCreatedAt: Long,
+    val measure: String,
+    val setNumber: Int,
+    val reps: Int?,
+    val weightKg: Float?,
+    val seconds: Int?
+)

@@ -45,6 +45,60 @@ class WeeklyPlanScreenTest {
         nowMillis = SampleWorkoutData.dateOf(3)
     )
 
+    // The sample week with its unfinished day begun that long ago.
+    private fun withASessionBegun(millisAgo: Long) = state.copy(
+        days = state.days.map { planDay ->
+            if (planDay.day.status != WorkoutStatus.IN_PROGRESS) {
+                planDay
+            } else {
+                planDay.copy(
+                    day = planDay.day.copy(
+                        startedAt = System.currentTimeMillis() - millisAgo,
+                        completedAt = null
+                    )
+                )
+            }
+        }
+    )
+
+    // With a session open, the next thing to do is go back into it, so the
+    // way back stands where the start button would.
+    @Test
+    fun aSessionUnderWayPutsTheWayBackIntoItWhereTheStartButtonWas() {
+        val live = withASessionBegun(millisAgo = 12 * 60_000L)
+        val title = live.days.first { it.day.startedAt != null }.day.title
+        var opened: WorkoutDay? = null
+        composeTestRule.setContent {
+            TrainrTheme { WeeklyPlanScreen(state = live, onDayClick = { opened = it }) }
+        }
+
+        composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(string(R.string.start_next_workout)).assertDoesNotExist()
+        // Twelve minutes and some seconds: the words up to the last figure.
+        val spoken = string(R.string.session_bar_description, title, "12:0")
+        composeTestRule
+            .onNodeWithContentDescription(spoken.substringBefore("12:0") + "12:0", substring = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        assertThat(opened?.title).isEqualTo(title)
+    }
+
+    // A session left for hours is not one being trained, and a bar leading
+    // back into it would be offering yesterday's news as the next thing to do.
+    @Test
+    fun aSessionLeftStandingForHoursGivesTheStartButtonBack() {
+        val stale = withASessionBegun(millisAgo = 9 * 60 * 60_000L)
+        composeTestRule.setContent {
+            TrainrTheme { WeeklyPlanScreen(state = stale) }
+        }
+
+        composeTestRule
+            .onNodeWithContentDescription(string(R.string.session_bar_title), substring = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(string(R.string.start_todays_workout)).assertIsDisplayed()
+    }
+
     private fun setScreen(
         onDayClick: (WorkoutDay) -> Unit = {},
         onStartTodayClick: (WorkoutDay) -> Unit = {},

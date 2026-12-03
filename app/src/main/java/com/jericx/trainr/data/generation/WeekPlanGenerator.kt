@@ -3,12 +3,14 @@ package com.jericx.trainr.data.generation
 import com.jericx.trainr.domain.catalog.ExerciseCatalog
 import com.jericx.trainr.domain.catalog.MovementPattern
 import com.jericx.trainr.domain.catalog.MuscleGroup
+import com.jericx.trainr.domain.generation.CustomWeekProgression
 import com.jericx.trainr.domain.generation.PlanGenerationResult
 import com.jericx.trainr.domain.generation.PlanGenerator
 import com.jericx.trainr.domain.generation.PlanRequest
 import com.jericx.trainr.domain.generation.PlanSkeleton
 import com.jericx.trainr.domain.generation.PlanSkeletonBuilder
 import com.jericx.trainr.domain.generation.SkeletonSlot
+import com.jericx.trainr.domain.model.PlanOrigin
 import com.jericx.trainr.domain.model.WeeklyWorkoutPlan
 import kotlin.math.roundToInt
 
@@ -16,14 +18,23 @@ import kotlin.math.roundToInt
 // the engine's numbers. Next week is last week's movements, progressed from
 // what was lifted, for as long as every one of them still has a place; a
 // profile edit that rules one out, a split with no room for it, or a client
-// asking for new movements picks the week afresh.
+// asking for new movements picks the week afresh. A week the client shaped by
+// hand is never picked afresh on their behalf: it comes back as they left it,
+// progressed, until they ask for a new one.
 class WeekPlanGenerator(private val catalog: ExerciseCatalog) : PlanGenerator {
 
     private val builder = PlanSkeletonBuilder(catalog)
     private val expander = PlanExpander(catalog)
     private val parser = GeneratedPlanParser(catalog)
+    private val custom = CustomWeekProgression(catalog)
 
     override suspend fun generate(request: PlanRequest): PlanGenerationResult {
+        // A week of theirs with nothing in it is not a shape to carry forward:
+        // asked for the next one, the app writes it, as it would a first.
+        val theirs = request.previousWeek?.takeIf {
+            it.origin == PlanOrigin.CUSTOM && !request.freshCast && it.workoutDays.isNotEmpty()
+        }
+        if (theirs != null) return PlanGenerationResult.Generated(custom.next(theirs, request))
         if (catalog.all.isEmpty()) return PlanGenerationResult.Failed
         val skeleton = builder.build(request)
         if (!skeleton.isComplete) return PlanGenerationResult.Failed

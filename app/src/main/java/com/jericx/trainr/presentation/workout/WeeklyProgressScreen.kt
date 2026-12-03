@@ -117,6 +117,7 @@ fun WeeklyProgressScreen(
                     completedDays = week.completedDays,
                     totalDays = week.totalDays,
                     completionPercentage = week.completionPercentage,
+                    trainedMinutes = week.trainedMinutes,
                     status = week.status,
                     onClick = { onWeekClick(week) }
                 )

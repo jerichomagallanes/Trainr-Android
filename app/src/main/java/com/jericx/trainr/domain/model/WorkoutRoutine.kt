@@ -12,9 +12,20 @@ data class WeeklyWorkoutPlan(
     // date is this plus dayNumber - 1 days.
     val startDateMillis: Long? = null,
     val workoutDays: List<WorkoutDay>,
+    val origin: PlanOrigin = PlanOrigin.GENERATED,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+// Who shaped the week, which decides what the week after it is. A week the app
+// wrote is rebuilt around the client's answers and keeps its movements only
+// while each still has a place. A week the client changed by hand is theirs:
+// the next one keeps every workout, movement and set count exactly as they
+// left it and only moves the numbers.
+enum class PlanOrigin {
+    GENERATED,
+    CUSTOM
+}
 
 data class WeekOutline(
     val id: Long,
@@ -34,7 +45,11 @@ data class WorkoutDay(
     val exerciseCount: Int,
     val equipment: List<String>,
     val exercises: List<WorkoutExercise> = emptyList(),
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    // When the first thing was done on the day, on the wall clock: with
+    // completedAt, how long the session took. Null until something is done,
+    // and again once everything done has been taken back.
+    val startedAt: Long? = null
 ) {
     // A ticked set is work performed, whether or not its exercise was finished.
     val hasPerformedWork: Boolean
@@ -69,7 +84,15 @@ data class WorkoutExercise(
     val isCompleted: Boolean = false,
     val notes: String = "",
     val sortOrder: Int = 0,
-    val addedBy: Long? = null
+    val addedBy: Long? = null,
+    // The reps the client typed for this movement, kept apart from the targets
+    // because those climb a rep before the load moves: without it, the week
+    // the load goes up has no way to know which number to come back to.
+    val pinnedReps: Int? = null,
+    // Movements that share a number are done back to back, one set of each,
+    // with the rest taken after the last of them. Only the sharing means
+    // anything: the number itself is never shown.
+    val supersetGroup: Int? = null
 ) {
     val isOmittedToday: Boolean get() = sets.isNotEmpty() && sets.all { it.omittedBy != null }
 }

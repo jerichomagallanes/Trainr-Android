@@ -27,18 +27,23 @@ import com.jericx.trainr.domain.diagnostics.Breadcrumbs
 import com.jericx.trainr.data.diagnostics.CrashlyticsBreadcrumbs
 import com.jericx.trainr.domain.generation.PlanGenerator
 import com.jericx.trainr.data.catalog.AssetExerciseCatalog
+import com.jericx.trainr.data.catalog.OwnExerciseShelf
 import com.jericx.trainr.domain.catalog.ExerciseCatalog
+import com.jericx.trainr.domain.catalog.OwnExerciseRepository
 import com.jericx.trainr.domain.purchases.AdjustmentAllowance
 import com.jericx.trainr.domain.purchases.AdjustmentGate
 import com.jericx.trainr.domain.purchases.FreeGenerationAllowance
 import com.jericx.trainr.domain.purchases.ProGate
 import com.jericx.trainr.domain.repository.UserRepository
 import com.jericx.trainr.domain.repository.AdjustmentRepository
+import com.jericx.trainr.data.alerts.TimerAlarmScheduler
 import com.jericx.trainr.domain.time.ElapsedClock
+import com.jericx.trainr.domain.time.TimerAlarm
 import com.jericx.trainr.domain.time.WallClock
 import com.jericx.trainr.domain.unstuck.intent.IntentInterpreter
 import com.jericx.trainr.domain.unstuck.intent.LocalModelInstaller
 import com.jericx.trainr.llama.LlamaEngine
+import androidx.room.withTransaction
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -76,6 +81,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideWallClock(): WallClock = WallClock(System::currentTimeMillis)
+
+    @Provides
+    @Singleton
+    fun provideTimerAlarm(@ApplicationContext context: Context): TimerAlarm = TimerAlarmScheduler(context)
 
     @Provides
     @Singleton
@@ -180,8 +189,25 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideExerciseCatalog(@ApplicationContext context: Context): ExerciseCatalog =
-        AssetExerciseCatalog(context)
+    fun provideOwnExerciseShelf(
+        @ApplicationContext context: Context,
+        database: TrainrDatabase,
+        userDao: UserDao,
+        clock: WallClock
+    ): OwnExerciseShelf = OwnExerciseShelf(
+        shipped = AssetExerciseCatalog(context),
+        dao = userDao,
+        clock = clock,
+        inTransaction = { block -> database.withTransaction { block() } }
+    )
+
+    @Provides
+    @Singleton
+    fun provideExerciseCatalog(shelf: OwnExerciseShelf): ExerciseCatalog = shelf
+
+    @Provides
+    @Singleton
+    fun provideOwnExerciseRepository(shelf: OwnExerciseShelf): OwnExerciseRepository = shelf
 
     @Provides
     @Singleton

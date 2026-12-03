@@ -1,5 +1,6 @@
 package com.jericx.trainr.presentation.workout
 
+import com.jericx.trainr.domain.model.PlanOrigin
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.jericx.trainr.domain.generation.PlanGenerator
@@ -595,5 +596,59 @@ class NextWeekViewModelTest {
 
         coVerify(exactly = 0) { userRepository.saveWeeklyWorkoutPlan(any()) }
         assertThat(allowance.wasSpent).isFalse()
+    }
+
+    // The way on that asks for nothing: no week is written for them, so the
+    // generator is never called and the free week is still theirs.
+    @Test
+    fun anOwnWeekFollowsTheFinishedOneEmptyAndCostsNothing() = runTest {
+        every { userRepository.getWeeklyWorkoutPlans(1) } returns flowOf(listOf(finishedWeek))
+        val saved = slot<WeeklyWorkoutPlan>()
+        coEvery { userRepository.saveWeeklyWorkoutPlan(capture(saved)) } returns 10L
+        val viewModel = viewModel()
+
+        viewModel.startOwnWeek()
+        advanceUntilIdle()
+
+        assertThat(saved.captured.weekNumber).isEqualTo(2)
+        assertThat(saved.captured.origin).isEqualTo(PlanOrigin.CUSTOM)
+        assertThat(saved.captured.workoutDays).isEmpty()
+        assertThat(saved.captured.title).isEqualTo("Foundation")
+        assertThat(saved.captured.startDateMillis)
+            .isEqualTo(weekOneStart + TimeUnit.DAYS.toMillis(7))
+        assertThat(viewModel.isReady.value).isTrue()
+        assertThat(allowance.wasSpent).isFalse()
+        coVerify(exactly = 0) { planGenerator.generate(any()) }
+    }
+
+    @Test
+    fun withNoWeekAtAllAnOwnWeekIsTheFirstAndStartsToday() = runTest {
+        every { userRepository.getWeeklyWorkoutPlans(1) } returns flowOf(emptyList())
+        val saved = slot<WeeklyWorkoutPlan>()
+        coEvery { userRepository.saveWeeklyWorkoutPlan(capture(saved)) } returns 10L
+
+        viewModel().startOwnWeek()
+        advanceUntilIdle()
+
+        assertThat(saved.captured.weekNumber).isEqualTo(1)
+        assertThat(saved.captured.startDateMillis).isEqualTo(WorkoutWeek.startOfDay())
+        assertThat(saved.captured.origin).isEqualTo(PlanOrigin.CUSTOM)
+        assertThat(allowance.wasSpent).isFalse()
+    }
+
+    // A week still being trained is the current one, and stays it.
+    @Test
+    fun anOwnWeekIsNotStartedOverOneStillBeingTrained() = runTest {
+        val underWay = finishedWeek.copy(
+            workoutDays = finishedWeek.workoutDays.map {
+                it.copy(status = WorkoutStatus.NOT_STARTED, completedAt = null)
+            }
+        )
+        every { userRepository.getWeeklyWorkoutPlans(1) } returns flowOf(listOf(underWay))
+
+        viewModel().startOwnWeek()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { userRepository.saveWeeklyWorkoutPlan(any()) }
     }
 }

@@ -54,6 +54,7 @@ import androidx.activity.compose.LocalActivity
 import com.jericx.trainr.data.ads.Ads
 import com.jericx.trainr.presentation.common.components.ads.AdBanner
 import com.jericx.trainr.presentation.common.components.core.TrainrButton
+import com.jericx.trainr.presentation.common.components.core.TrainrQuietButton
 import com.jericx.trainr.presentation.common.components.core.TrainrRadioDot
 import com.jericx.trainr.presentation.common.components.core.TrainrTextAction
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +66,9 @@ import com.jericx.trainr.presentation.purchases.ProLinks
 import com.jericx.trainr.presentation.purchases.openLink
 import com.jericx.trainr.presentation.unstuck.TodayAdjustmentKind
 import com.jericx.trainr.presentation.workout.components.ReorderableDayList
+import com.jericx.trainr.presentation.workout.components.SessionBar
 import com.jericx.trainr.presentation.workout.components.StatusChip
+import com.jericx.trainr.presentation.workout.components.rememberSessionSeconds
 import com.jericx.trainr.presentation.workout.model.StatusTone
 import com.jericx.trainr.presentation.workout.sample.SampleWorkoutData
 import com.jericx.trainr.presentation.workout.util.WorkoutDateFormatter
@@ -84,8 +87,11 @@ fun WeeklyPlanRoute(
     onRepeatWeekClick: () -> Unit = {},
     onRegenerateWeekClick: () -> Unit = {},
     onCreatePlanClick: () -> Unit = {},
+    onStartOwnWeekClick: () -> Unit = {},
     onAdjustToday: (WorkoutDay, Int) -> Unit = { _, _ -> },
     onTrainingPreferencesClick: () -> Unit = {},
+    onEditDay: (WorkoutDay) -> Unit = {},
+    onAddWorkout: (dayNumber: Int) -> Unit = {},
     onBackClick: (() -> Unit)? = null,
     versionName: String = "",
     buildNumber: Int = 0,
@@ -118,6 +124,7 @@ fun WeeklyPlanRoute(
         onRepeatWeekClick = onRepeatWeekClick,
         onRegenerateWeekClick = onRegenerateWeekClick,
         onCreatePlanClick = onCreatePlanClick,
+        onStartOwnWeekClick = onStartOwnWeekClick,
         onAdjustToday = onAdjustToday,
         onTrainingPreferencesClick = onTrainingPreferencesClick,
         versionName = versionName,
@@ -126,6 +133,11 @@ fun WeeklyPlanRoute(
         appearance = appearance,
         onAppearanceChange = onAppearanceChange,
         onMoveDay = viewModel::moveDay,
+        onEditDay = onEditDay,
+        onAddWorkout = onAddWorkout,
+        onDuplicateDay = viewModel::duplicateDay,
+        onDeleteDay = viewModel::deleteDay,
+        onBuildMyOwnWeek = viewModel::buildMyOwnWeek,
         onBackClick = onBackClick,
         showAds = showAds,
         onPrivacyOptionsClick = if (privacyOptionsRequired && activity != null) {
@@ -154,6 +166,7 @@ fun WeeklyPlanScreen(
     onRepeatWeekClick: () -> Unit = {},
     onRegenerateWeekClick: () -> Unit = {},
     onCreatePlanClick: () -> Unit = {},
+    onStartOwnWeekClick: () -> Unit = {},
     onAdjustToday: (WorkoutDay, Int) -> Unit = { _, _ -> },
     onTrainingPreferencesClick: () -> Unit = {},
     versionName: String = "",
@@ -162,6 +175,11 @@ fun WeeklyPlanScreen(
     appearance: AppearanceMode = AppearanceMode.SYSTEM,
     onAppearanceChange: (AppearanceMode) -> Unit = {},
     onMoveDay: (Int, Int) -> Unit = { _, _ -> },
+    onEditDay: (WorkoutDay) -> Unit = {},
+    onAddWorkout: (dayNumber: Int) -> Unit = {},
+    onDuplicateDay: (dayId: Long, toDayNumber: Int) -> Unit = { _, _ -> },
+    onDeleteDay: (dayId: Long) -> Unit = {},
+    onBuildMyOwnWeek: () -> Unit = {},
     onBackClick: (() -> Unit)? = null,
     showAds: Boolean = false,
     onPrivacyOptionsClick: (() -> Unit)? = null
@@ -175,6 +193,73 @@ fun WeeklyPlanScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+
+    // The plan is shaped on home and nowhere else: a week opened from Weekly
+    // Progress is a record, whichever week it is.
+    val canShapePlan = isHome && state.isCurrentWeek
+    var isAddingWorkout by remember { mutableStateOf(false) }
+    var showBuildMyOwn by remember { mutableStateOf(false) }
+    var dayToDuplicate by remember { mutableStateOf<WeeklyPlanDay?>(null) }
+    var dayToDelete by remember { mutableStateOf<WeeklyPlanDay?>(null) }
+    var adjustedDayToEdit by remember { mutableStateOf<WeeklyPlanDay?>(null) }
+
+    if (isAddingWorkout) {
+        PickDaySheet(
+            title = stringResource(R.string.plan_pick_day_add_title),
+            freeDays = state.freeDays,
+            locale = locale,
+            onPick = {
+                isAddingWorkout = false
+                onAddWorkout(it)
+            },
+            onDismiss = { isAddingWorkout = false }
+        )
+    }
+
+    dayToDuplicate?.let { source ->
+        PickDaySheet(
+            title = stringResource(R.string.plan_pick_day_duplicate_title, source.day.title),
+            freeDays = state.freeDays,
+            locale = locale,
+            onPick = {
+                dayToDuplicate = null
+                onDuplicateDay(source.day.id, it)
+            },
+            onDismiss = { dayToDuplicate = null }
+        )
+    }
+
+    dayToDelete?.let { target ->
+        DeleteWorkoutDialog(
+            title = target.day.title,
+            onConfirm = {
+                dayToDelete = null
+                onDeleteDay(target.day.id)
+            },
+            onDismiss = { dayToDelete = null }
+        )
+    }
+
+    adjustedDayToEdit?.let { target ->
+        EditAdjustedWorkoutDialog(
+            onConfirm = {
+                adjustedDayToEdit = null
+                onEditDay(target.day)
+            },
+            onDismiss = { adjustedDayToEdit = null }
+        )
+    }
+
+    if (showBuildMyOwn) {
+        BuildMyOwnWeekDialog(
+            removed = state.untrainedDays.size,
+            onConfirm = {
+                showBuildMyOwn = false
+                onBuildMyOwnWeek()
+            },
+            onDismiss = { showBuildMyOwn = false }
+        )
+    }
 
     if (showRegenerateDialog) {
         RegenerateWeekDialog(
@@ -227,6 +312,7 @@ fun WeeklyPlanScreen(
         if (!state.hasPlan) {
             NoPlanYet(
                 onCreatePlanClick = onCreatePlanClick,
+                onStartOwnWeekClick = onStartOwnWeekClick,
                 modifier = Modifier.weight(1f)
             )
             return@Column
@@ -299,6 +385,30 @@ fun WeeklyPlanScreen(
                                                 onRegenerateWeekClick()
                                             }
                                         }
+                                    }
+                                )
+                            }
+                            // Offered while the week is still being trained
+                            // and there is something untrained to clear; a
+                            // week that is over offers the next one instead.
+                            if (canShapePlan && !state.canAddWeek && state.untrainedDays.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.plan_build_own)) },
+                                    onClick = {
+                                        showMenu = false
+                                        showBuildMyOwn = true
+                                    }
+                                )
+                            }
+                            // The same words once the week is over, when they
+                            // mean the next one: an empty week to fill, with
+                            // nothing to clear and so nothing to confirm.
+                            if (isHome && state.canAddWeek) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.plan_build_own)) },
+                                    onClick = {
+                                        showMenu = false
+                                        onStartOwnWeekClick()
                                     }
                                 )
                             }
@@ -380,14 +490,49 @@ fun WeeklyPlanScreen(
                 }
             }
 
+            if (state.days.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+                    Text(
+                        text = stringResource(R.string.plan_empty_week_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.trainrColors.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.plan_empty_week_message),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.trainrColors.onSurfaceMuted
+                    )
+                }
+            }
+
             ReorderableDayList(
                 days = state.days,
                 locale = locale,
                 onDayClick = onDayClick,
                 canReorder = !isBrowsedWeek,
                 onMove = onMoveDay,
-                scrollState = scrollState
+                scrollState = scrollState,
+                hasMenu = { canShapePlan && (!it.isFrozen || it.canBeCopied(state) || it.canBeDeleted) },
+                dayMenu = { planDay, tint ->
+                    DayMenu(
+                        label = stringResource(R.string.plan_day_options, planDay.day.title),
+                        tint = tint,
+                        onEdit = {
+                            if (planDay.isAdjusted) adjustedDayToEdit = planDay else onEditDay(planDay.day)
+                        }.takeUnless { planDay.isFrozen },
+                        onDuplicate = { dayToDuplicate = planDay }.takeIf { planDay.canBeCopied(state) },
+                        onDelete = { dayToDelete = planDay }.takeIf { planDay.canBeDeleted }
+                    )
+                }
             )
+
+            if (canShapePlan && state.freeDays.isNotEmpty()) {
+                TrainrButton(
+                    text = stringResource(R.string.plan_add_workout),
+                    onClick = { isAddingWorkout = true },
+                    isPrimary = false
+                )
+            }
 
             if (isHome && state.hasMemory) {
                 TrainrTextAction(
@@ -398,7 +543,17 @@ fun WeeklyPlanScreen(
         }
 
         val next = state.nextWorkout
+        // A session already under way comes before the next one to start: the
+        // way back into it stands where the start button would.
+        val live = state.liveSession.takeUnless { isBrowsedWeek }
+        val liveSeconds = rememberSessionSeconds(live?.sessionClock)
         when {
+            live != null && liveSeconds != null -> SessionBar(
+                title = live.day.title,
+                seconds = liveSeconds,
+                onResume = { onDayClick(live.day) }
+            )
+
             next != null && !isBrowsedWeek -> TrainrButton(
                 text = stringResource(
                     if (state.nextWorkoutIsToday) R.string.start_todays_workout
@@ -427,6 +582,10 @@ fun WeeklyPlanScreen(
         }
     }
 }
+
+// A copy needs somewhere to go and something to be a copy of.
+private fun WeeklyPlanDay.canBeCopied(state: WeeklyPlanUiState): Boolean =
+    state.freeDays.isNotEmpty() && day.exercises.isNotEmpty()
 
 @Composable
 private fun AdjustedTodayCard(kind: TodayAdjustmentKind, onViewWorkout: () -> Unit) {
@@ -721,6 +880,7 @@ private fun AboutDialog(
 @Composable
 private fun NoPlanYet(
     onCreatePlanClick: () -> Unit,
+    onStartOwnWeekClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -752,6 +912,13 @@ private fun NoPlanYet(
             text = stringResource(R.string.create_my_plan),
             onClick = onCreatePlanClick,
             modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.size(Spacing.small))
+
+        TrainrQuietButton(
+            text = stringResource(R.string.plan_build_own),
+            onClick = onStartOwnWeekClick
         )
     }
 }

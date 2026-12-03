@@ -15,6 +15,7 @@ import com.jericx.trainr.presentation.workout.util.WorkoutWeek
 import com.jericx.trainr.testing.HiltTestActivity
 import com.jericx.trainr.testing.InMemoryAdjustmentRepository
 import com.jericx.trainr.testing.OneWeekRepository
+import com.jericx.trainr.testing.SilentTimerAlarm
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.util.Calendar
@@ -69,7 +70,8 @@ class RoutineDetailRouteTest {
             NoAllowance,
             SampleWorkoutData.catalog,
             ElapsedClock { 0L },
-            date
+            date,
+            SilentTimerAlarm
         )
         composeTestRule.setContent {
             TrainrTheme {
@@ -100,12 +102,12 @@ class RoutineDetailRouteTest {
         assertThat(viewModel.uiState.value.isReadOnly).isTrue()
     }
 
-    // The confirmation replaces the screen, so a trigger hung on the routine
-    // alone would stop watching the clock exactly where it matters most.
+    // Asked from elsewhere to stop for today, the screen asks Finish's question,
+    // and a day left on that question still notices the date move under it.
     @Test
-    fun theFinishEarlyConfirmationNoticesMidnightToo() {
+    fun theFinishQuestionNoticesMidnightToo() {
         val viewModel = setRoute(finishEarlyRequested = true)
-        assertThat(viewModel.uiState.value.isConfirmingFinishEarly).isTrue()
+        assertThat(viewModel.uiState.value.isConfirmingFinish).isTrue()
         assertThat(viewModel.uiState.value.isReadOnly).isFalse()
 
         comeBackADayLater()

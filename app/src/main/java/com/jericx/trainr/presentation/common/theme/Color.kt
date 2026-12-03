@@ -29,6 +29,10 @@ data class TrainrColors(
     val surfaceCard: Color,
     val surfaceRaised: Color,
     val surfaceSunken: Color,
+    // The fill of a secondary control that has no outline (a chip, Add set, the
+    // rest's -15/+15, an unticked tick): raised is white in light, the same as
+    // the page, so it would leave those controls with no visible shape.
+    val surfaceControl: Color,
     // Light keeps the #FAFAFA the ReviewScreen panel composited to; alpha over
     // an assumed white page turns a dark panel darker than its own card.
     val surfacePanel: Color,
@@ -91,6 +95,7 @@ val LightTrainrColors = TrainrColors(
     surfaceCard = Color.White,
     surfaceRaised = Color.White,
     surfaceSunken = Gray100,
+    surfaceControl = Color(0xFFE9EEF0),
     surfacePanel = Color(0xFFFAFAFA),
     surfaceSelected = Slate800,
     onSurfaceSelected = Color.White,
@@ -137,6 +142,7 @@ val DarkTrainrColors = TrainrColors(
     surfaceCard = Color(0xFF20282E),
     surfaceRaised = Color(0xFF323D44),
     surfaceSunken = Color(0xFF2C363D),
+    surfaceControl = Color(0xFF323D44),
     surfacePanel = Color(0xFF2C363D),
     surfaceSelected = Color(0xFFE4EAEC),
     onSurfaceSelected = Color(0xFF101519),

@@ -1,5 +1,6 @@
 package com.jericx.trainr.presentation.workout.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -22,6 +23,9 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +71,8 @@ import com.jericx.trainr.presentation.common.theme.trainrColors
 
 private val RowHeight = 34.dp
 private val CheckSize = 24.dp
+// The workout's tick: a square big enough to hit mid-set.
+private val TickSize = 32.dp
 private val SetColumnWidth = 34.dp
 
 @Composable
@@ -77,11 +85,19 @@ fun ExerciseSetTable(
     onDeleteSet: (ExerciseSet) -> Unit = {},
     previousSets: List<ExerciseSet> = emptyList(),
     units: UnitSystem = UnitSystem.Default,
-    isReadOnly: Boolean = false
+    isReadOnly: Boolean = false,
+    // The workout editor: the numbers in the cells are what a set asks for,
+    // not what was done, and nothing here can be ticked. A set already logged
+    // is shown as the record it is and takes no edits.
+    isPlanning: Boolean = false,
+    canAddSet: Boolean = true
 ) {
-    val showPrevious = previousSets.isNotEmpty()
+    val showPrevious = previousSets.isNotEmpty() && !isPlanning
+    // Planning has no tick to give, so the column exists only where a logged
+    // set needs somewhere to show that it is one.
+    val showTick = !isPlanning || sets.any { it.isCompleted }
     val colors = MaterialTheme.trainrColors
-    val checkSize = CheckSize.scaledWithText()
+    val checkSize = (if (isPlanning) CheckSize else TickSize).scaledWithText()
     val setColumnWidth = SetColumnWidth.scaledWithText()
 
     Column(
@@ -114,7 +130,16 @@ fun ExerciseSetTable(
                     modifier = Modifier.weight(1f)
                 )
 
-                Box(modifier = Modifier.size(checkSize))
+                if (showTick) {
+                    Box(modifier = Modifier.size(checkSize), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = colors.onSurfaceMuted,
+                            modifier = Modifier.size(HEADING_TICK)
+                        )
+                    }
+                }
             }
         }
 
@@ -137,27 +162,38 @@ fun ExerciseSetTable(
                         },
                         onSetChanged = onSetChanged,
                         units = units,
-                        isReadOnly = isReadOnly
+                        isReadOnly = isReadOnly,
+                        isPlanning = isPlanning,
+                        showTick = showTick
                     )
                 }
 
-                DeletableRow(onDelete = { onDeleteSet(set) }, enabled = !isReadOnly) { row() }
+                // A logged set is a record, and a movement keeps at least one
+                // set: taking the last away is removing the movement, which
+                // the editor has its own control for.
+                val canDelete = !isReadOnly &&
+                    (!isPlanning || (!set.isCompleted && sets.size > 1))
+                DeletableRow(onDelete = { onDeleteSet(set) }, enabled = canDelete) { row() }
             }
         }
 
-        if (!isReadOnly) {
-            Text(
-                text = stringResource(R.string.add_set),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, colors.outlineControl, MaterialTheme.shapes.medium)
-                    .clickable(role = Role.Button, onClick = onAddSet)
-                    .padding(vertical = Spacing.small)
-            )
+        if (!isReadOnly && canAddSet) {
+            if (isPlanning) {
+                Text(
+                    text = stringResource(R.string.add_set),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .border(1.dp, colors.outlineControl, MaterialTheme.shapes.medium)
+                        .clickable(role = Role.Button, onClick = onAddSet)
+                        .padding(vertical = Spacing.small)
+                )
+            } else {
+                AddSetButton(onClick = onAddSet)
+            }
         }
     }
 }
@@ -171,14 +207,34 @@ private fun SetRow(
     previousText: String?,
     onSetChanged: (ExerciseSet) -> Unit,
     units: UnitSystem,
-    isReadOnly: Boolean
+    isReadOnly: Boolean,
+    isPlanning: Boolean = false,
+    showTick: Boolean = true
 ) {
     val colors = MaterialTheme.trainrColors
     var outOfRange by remember { mutableStateOf<String?>(null) }
+    // While planning, a logged row reads back what was done and takes nothing.
+    val isRecord = isPlanning && set.isCompleted
+    // In the workout, a ticked set reads as done: green, with its numbers as
+    // plain figures. Untick it to change them.
+    val isDone = !isPlanning && set.isCompleted
+    val locked = isReadOnly || isRecord
+    val cellsLocked = locked || isDone
+    val writesTargets = isPlanning && !isRecord
 
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isDone) {
+                        Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .background(colors.statusDone.copy(alpha = DONE_ROW_ALPHA))
+                    } else {
+                        Modifier
+                    }
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val setLabel = stringResource(R.string.set_number_label, set.setNumber.toString())
@@ -204,8 +260,11 @@ private fun SetRow(
 
             if (measure == ExerciseMeasure.WEIGHT_AND_REPS) {
                 NumberCell(
-                    value = set.actualWeightKg?.let { formatWeight(it, units) },
-                    placeholder = set.targetWeightKg?.let { formatWeight(it, units) },
+                    value = (if (writesTargets) set.targetWeightKg else set.actualWeightKg)
+                        ?.let { formatWeight(it, units) },
+                    placeholder = set.targetWeightKg
+                        ?.takeUnless { writesTargets }
+                        ?.let { formatWeight(it, units) },
                     column = stringResource(
                         R.string.set_weight_cell,
                         set.setNumber.toString(),
@@ -226,23 +285,23 @@ private fun SetRow(
                     ),
                     check = { weightEntry(it, units) },
                     onValueChange = { entered ->
+                        val kg = entered?.toFloatOrNull()?.let { WeightUnit.toKilograms(it, units) }
                         onSetChanged(
-                            set.copy(
-                                actualWeightKg = entered?.toFloatOrNull()
-                                    ?.let { WeightUnit.toKilograms(it, units) }
-                            )
+                            if (writesTargets) set.copy(targetWeightKg = kg)
+                            else set.copy(actualWeightKg = kg)
                         )
                     },
                     onOutOfRange = { outOfRange = it },
-                    isReadOnly = isReadOnly,
+                    isReadOnly = cellsLocked,
+                    solid = isDone,
                     modifier = Modifier.weight(1f)
                 )
             }
 
             when (measure) {
                 ExerciseMeasure.DURATION -> DurationCell(
-                    seconds = set.actualSeconds,
-                    placeholderSeconds = set.targetSeconds,
+                    seconds = if (writesTargets) set.targetSeconds else set.actualSeconds,
+                    placeholderSeconds = set.targetSeconds.takeUnless { writesTargets },
                     column = stringResource(R.string.set_time_cell, set.setNumber.toString()),
                     rangeMessage = stringResource(
                         R.string.value_range_hint,
@@ -250,15 +309,21 @@ private fun SetRow(
                         formatSeconds(LOWEST_SECONDS),
                         formatSeconds(MAX_SECONDS)
                     ),
-                    onSecondsChange = { onSetChanged(set.copy(actualSeconds = it)) },
+                    onSecondsChange = {
+                        onSetChanged(
+                            if (writesTargets) set.copy(targetSeconds = it)
+                            else set.copy(actualSeconds = it)
+                        )
+                    },
                     onOutOfRange = { outOfRange = it },
-                    isReadOnly = isReadOnly,
+                    isReadOnly = cellsLocked,
+                    solid = isDone,
                     modifier = Modifier.weight(1f)
                 )
 
                 else -> NumberCell(
-                    value = set.actualReps?.toString(),
-                    placeholder = set.targetReps?.toString(),
+                    value = (if (writesTargets) set.targetReps else set.actualReps)?.toString(),
+                    placeholder = set.targetReps?.takeUnless { writesTargets }?.toString(),
                     column = stringResource(R.string.set_reps_cell, set.setNumber.toString()),
                     keyboard = KeyboardType.Number,
                     rangeMessage = stringResource(
@@ -268,20 +333,36 @@ private fun SetRow(
                         MAX_REPS.toString()
                     ),
                     check = ::repsEntry,
-                    onValueChange = { onSetChanged(set.copy(actualReps = it?.toIntOrNull())) },
+                    onValueChange = {
+                        val reps = it?.toIntOrNull()
+                        onSetChanged(
+                            if (writesTargets) set.copy(targetReps = reps)
+                            else set.copy(actualReps = reps)
+                        )
+                    },
                     onOutOfRange = { outOfRange = it },
-                    isReadOnly = isReadOnly,
+                    isReadOnly = cellsLocked,
+                    solid = isDone,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Icon(
+            if (showTick && isPlanning && !set.isCompleted) {
+                Box(modifier = Modifier.size(checkSize))
+            } else if (showTick && !isPlanning) {
+                SetTick(
+                    isCompleted = set.isCompleted,
+                    size = checkSize,
+                    isLocked = locked,
+                    onToggle = { onSetChanged(set.copy(isCompleted = it)) }
+                )
+            } else if (showTick) Icon(
                 painter = painterResource(
                     if (set.isCompleted) R.drawable.ic_check_box else R.drawable.ic_check_box_blank
                 ),
                 contentDescription = stringResource(
                     when {
-                        !isReadOnly -> R.string.set_complete
+                        !locked -> R.string.set_complete
                         set.isCompleted -> R.string.completed
                         else -> R.string.not_completed
                     }
@@ -290,7 +371,7 @@ private fun SetRow(
                 modifier = Modifier
                     .size(checkSize)
                     .then(
-                        if (isReadOnly) {
+                        if (locked) {
                             Modifier
                         } else {
                             Modifier.toggleable(
@@ -307,14 +388,93 @@ private fun SetRow(
     }
 }
 
+// The workout's tick, the one control that says a set is done. Ticked, it is
+// filled the colour of done; unticked, it waits as a plain square.
+@Composable
+private fun SetTick(
+    isCompleted: Boolean,
+    size: Dp,
+    isLocked: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val colors = MaterialTheme.trainrColors
+    val description = stringResource(
+        when {
+            !isLocked -> R.string.set_complete
+            isCompleted -> R.string.completed
+            else -> R.string.not_completed
+        }
+    )
+    Box(
+        modifier = Modifier
+            .padding(start = Spacing.extraSmall)
+            .size(size)
+            .clip(MaterialTheme.shapes.small)
+            .background(if (isCompleted) colors.statusDone else colors.surfaceControl)
+            .then(
+                if (isLocked) {
+                    Modifier.semantics { contentDescription = description }
+                } else {
+                    Modifier
+                        .toggleable(value = isCompleted, role = Role.Checkbox, onValueChange = onToggle)
+                        .semantics { contentDescription = description }
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = null,
+            tint = if (isCompleted) colors.onStatus else colors.onSurfaceMuted,
+            modifier = Modifier.size(size * TICK_GLYPH_SHARE)
+        )
+    }
+}
+
+@Composable
+private fun AddSetButton(onClick: () -> Unit) {
+    val colors = MaterialTheme.trainrColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ADD_SET_HEIGHT)
+            .clip(MaterialTheme.shapes.medium)
+            .background(colors.surfaceControl)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = null,
+            tint = colors.onSurface,
+            modifier = Modifier.size(ADD_SET_ICON.scaledWithText())
+        )
+        Text(
+            text = stringResource(R.string.add_set),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurface,
+            modifier = Modifier.padding(start = Spacing.extraSmall)
+        )
+    }
+}
+
+private const val DONE_ROW_ALPHA = 0.22f
+private val HEADING_TICK = 16.dp
+private const val TICK_GLYPH_SHARE = 0.65f
+private val ADD_SET_HEIGHT = 44.dp
+private val ADD_SET_ICON = 18.dp
+
+// Headings in capitals, the way a log's columns are lettered, and said in
+// their own words: a screen reader spells "KG" out letter by letter.
 @Composable
 private fun ColumnLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text,
+        text = text.uppercase(LocalLocale.current.platformLocale),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.trainrColors.onSurfaceMuted,
         textAlign = TextAlign.Center,
-        modifier = modifier
+        modifier = modifier.semantics { contentDescription = text }
     )
 }
 
@@ -324,7 +484,10 @@ private fun ColumnLabel(text: String, modifier: Modifier = Modifier) {
 private fun LoggedCell(
     value: String?,
     placeholder: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // A ticked set did its prescription unless it says otherwise, so the
+    // prescription reads as done rather than muted.
+    solid: Boolean = false
 ) {
     val colors = MaterialTheme.trainrColors
     Box(
@@ -335,8 +498,12 @@ private fun LoggedCell(
     ) {
         Text(
             text = value ?: placeholder.orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (value == null) colors.onSurfaceMuted else colors.onSurface,
+            style = if (solid) {
+                MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
+            color = if (value == null && !solid) colors.onSurfaceMuted else colors.onSurface,
             textAlign = TextAlign.Center
         )
     }
@@ -354,10 +521,11 @@ private fun NumberCell(
     onValueChange: (String?) -> Unit,
     onOutOfRange: (String?) -> Unit,
     isReadOnly: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    solid: Boolean = false
 ) {
     if (isReadOnly) {
-        LoggedCell(value = value, placeholder = placeholder, modifier = modifier)
+        LoggedCell(value = value, placeholder = placeholder, modifier = modifier, solid = solid)
         return
     }
 
@@ -426,13 +594,15 @@ private fun DurationCell(
     onSecondsChange: (Int?) -> Unit,
     onOutOfRange: (String?) -> Unit,
     isReadOnly: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    solid: Boolean = false
 ) {
     if (isReadOnly) {
         LoggedCell(
             value = seconds?.let(::formatSeconds),
             placeholder = placeholderSeconds?.let(::formatSeconds),
-            modifier = modifier
+            modifier = modifier,
+            solid = solid
         )
         return
     }
@@ -602,7 +772,7 @@ private val ClockFace = OutputTransformation {
     }
 }
 
-private fun formatWeight(kg: Float, units: UnitSystem): String {
+internal fun formatWeight(kg: Float, units: UnitSystem): String {
     val shown = WeightUnit.forDisplay(kg, units)
     return if (shown % 1f == 0f) shown.toInt().toString() else shown.toString()
 }

@@ -30,6 +30,13 @@ object WorkoutDateFormatter {
     fun formatMediumDate(dateMillis: Long, locale: Locale): String =
         DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(dateMillis))
 
+    // A plan date, shortened. The one above it formats an instant where the
+    // phone is; this formats a calendar date where the plan put it.
+    fun formatMediumUtcDate(dateMillis: Long, locale: Locale): String =
+        DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
+            .apply { timeZone = DATE_ZONE }
+            .format(Date(dateMillis))
+
     // Takes the stored ISO number, Monday 1 to Sunday 7, not Calendar's own.
     fun formatWeekdayName(isoWeekday: Int, locale: Locale): String =
         Calendar.getInstance().run {

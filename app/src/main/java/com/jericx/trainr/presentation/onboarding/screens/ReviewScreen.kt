@@ -34,6 +34,7 @@ import com.jericx.trainr.domain.model.Equipment
 import com.jericx.trainr.domain.model.UnitSystem
 import com.jericx.trainr.domain.model.UserProfile
 import com.jericx.trainr.presentation.common.components.core.TrainrButton
+import com.jericx.trainr.presentation.common.components.core.TrainrQuietButton
 import com.jericx.trainr.presentation.common.components.core.TrainrProgress
 import com.jericx.trainr.presentation.common.components.layout.TrainrScaffold
 import com.jericx.trainr.presentation.common.components.layout.TrainrScreenContent
@@ -58,7 +59,10 @@ fun ReviewScreen(
     onEditMeasurements: () -> Unit = {},
     onEditGoals: () -> Unit = {},
     onEditSetup: () -> Unit = {},
-    onEditLimitations: () -> Unit = {}
+    onEditLimitations: () -> Unit = {},
+    // Offered only where a first week is about to be written: someone who
+    // already knows what they train can start from an empty one instead.
+    onBuildOwnClick: (() -> Unit)? = null
 ) {
     TrainrScaffold(
         onBackClick = onBackClick,
@@ -78,6 +82,13 @@ fun ReviewScreen(
                     ),
                     onClick = onConfirmClick
                 )
+
+                if (onBuildOwnClick != null) {
+                    TrainrQuietButton(
+                        text = stringResource(R.string.review_build_own),
+                        onClick = onBuildOwnClick
+                    )
+                }
 
                 // The health disclaimer sits with the button, not at the end of
                 // the scroll, so it is read before a plan is written. Under it

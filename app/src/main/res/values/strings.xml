@@ -116,7 +116,6 @@
     <string name="leave_plan_message">A new workout plan erases every week you have trained and everything you have logged. Are you sure?</string>
     <string name="leave_plan_confirm">Start new plan</string>
     <string name="cancel">Cancel</string>
-    <string name="exercise_complete">Exercise complete</string>
     <string name="your_weekly_workout_plan">YOUR WEEKLY WORKOUT PLAN</string>
     <string name="track_weekly_progress">Track Weekly Progress</string>
     <string name="week_number_format">Week %d</string>
@@ -136,21 +135,7 @@
     <string name="back_to_workout_plan">Back to My Workout Plan</string>
     <string name="week_completed_format">WEEK %d COMPLETED</string>
     <string name="week_completed_message">You\'ve finished all your workouts this week. Amazing consistency. Keep it up!</string>
-    <string name="slide_to_complete_routine">SLIDE TO LOG THE WHOLE SESSION</string>
-    <string name="log_whole_session_hint">Every remaining set is saved at its prescribed numbers, as if done.</string>
-    <string name="start_workout_over">Start this workout over</string>
-    <string name="start_workout_over_title">Start this workout over?</string>
-    <string name="start_workout_over_message">Your logged sets and reps will be cleared. The workout itself stays exactly as it was planned.</string>
-    <string name="start_over">Start over</string>
     <string name="finish_early">Save what I\'ve done</string>
-    <string name="finish_early_title">Save what you\'ve done?</string>
-    <string name="finish_early_card_title">Save only what you performed</string>
-    <plurals name="exercises_completed_of_format">
-        <item quantity="one">%1$d of %2$d exercise completed</item>
-        <item quantity="other">%1$d of %2$d exercises completed</item>
-    </plurals>
-    <string name="finish_early_card_message">Unchecked sets stay unperformed. Your logged work is kept.</string>
-    <string name="finish_early_hint">No need to make up the remaining sets right now.</string>
     <string name="finish_early_failed">Your workout was not saved. Try again.</string>
     <string name="save_workout">Save workout</string>
     <string name="keep_training">Keep training</string>
@@ -173,15 +158,9 @@
     <string name="completed">Completed</string>
     <string name="status_in_progress">In Progress</string>
     <string name="not_started">Not started</string>
-    <string name="hide_how_to_perform">Hide how to perform</string>
     <string name="show_how_to_perform">How to perform</string>
     <string name="hide_video_tutorial">Hide video tutorial</string>
     <string name="show_video_tutorial">Show video tutorial</string>
-    <string name="start_timer">Start timer</string>
-    <string name="pause_timer">Pause</string>
-    <string name="resume_timer">Resume</string>
-    <string name="stop_timer">Stop</string>
-    <string name="reset_timer">Reset</string>
     <string name="set_column">Set</string>
     <string name="previous_column">Previous</string>
     <string name="delete_set">Delete set</string>
@@ -243,10 +222,6 @@
     <string name="set_cell_target">%1$s, target %2$s</string>
     <string name="add_set">Add set</string>
     <string name="set_complete">Set complete</string>
-    <string name="exercise_in_progress">Exercise in progress…</string>
-    <string name="timer_paused">Timer paused</string>
-    <string name="timer_finished">Time is up. Tick the set when you are done.</string>
-    <string name="timer_remaining">Time left: %1$s</string>
     <string name="edit">Edit</string>
     <string name="edit_section">Edit %1$s</string>
     <string name="close">Close</string>
@@ -633,6 +608,7 @@
     <string name="pro_compare_free">Free</string>
     <string name="pro_compare_pro">Pro</string>
     <string name="pro_compare_logging">Log every set</string>
+    <string name="pro_compare_own">Build and edit your own workouts</string>
     <string name="pro_compare_timer">Rest timer and exercise videos</string>
     <string name="pro_compare_history">Weekly progress and past weeks</string>
     <string name="pro_compare_repeat">Repeat a week</string>
@@ -660,7 +636,7 @@
     <string name="pro_faq_devices_a_apple">Pro follows your Apple Account, not the device. Sign in with the same Apple Account and tap Restore purchase. Trainr has no accounts of its own, so a purchase on one platform does not unlock the other.</string>
     <string name="pro_faq_devices_a_google">Pro follows your Google account, not the device. Sign in with the same Google account and tap Restore purchase. Trainr has no accounts of its own, so a purchase on one platform does not unlock the other.</string>
     <string name="pro_faq_free_q">What stays free?</string>
-    <string name="pro_faq_free_a">Your first week, every set you log, the rest timer, the video on every exercise, and all your past weeks and progress.</string>
+    <string name="pro_faq_free_a">Your first week, building and editing your own workouts, every set you log, the rest timer, the video on every exercise, and all your past weeks and progress.</string>
     <string name="pro_support_trouble">Having trouble with your purchase?</string>
     <string name="ads_privacy_options">Privacy options</string>
 
@@ -703,4 +679,209 @@
     <string name="store_unreadable_title">Trainr cannot open your training data</string>
     <string name="store_unreadable_body">Your plans and the sets you have logged are still on this phone, but Trainr could not open them. Try again below, and if that does not work, close Trainr and open it again. Nothing you did now would be saved, so Trainr will not go on until it can read them.</string>
     <string name="store_unreadable_retry">Try again</string>
+
+    <!-- Build your own week: the workout editor -->
+    <string name="editor_title_new">NEW WORKOUT</string>
+    <string name="editor_title_edit">EDIT WORKOUT</string>
+    <string name="editor_name_label">Name</string>
+    <string name="editor_empty">Nothing in this workout yet. Add your first exercise.</string>
+    <string name="editor_add_exercise">Add exercise</string>
+    <string name="editor_full">A workout holds up to %1$d exercises.</string>
+    <string name="editor_missing_amount">Every set needs reps or a time before this can be saved.</string>
+    <string name="editor_open_exercise">How to do it and what you lifted</string>
+    <string name="editor_exercise_options">Options for %1$s</string>
+    <string name="editor_replace">Replace</string>
+    <string name="editor_reorder">Reorder exercises</string>
+    <string name="editor_reorder_hint">Drag a handle to change the order.</string>
+    <string name="editor_remove">Remove</string>
+    <string name="editor_move_up">Move %1$s up</string>
+    <string name="editor_move_down">Move %1$s down</string>
+    <string name="editor_logged_stays">Sets you\'ve logged stay as they are.</string>
+    <string name="editor_discard_title">Leave without saving?</string>
+    <string name="editor_discard_message">Your changes to this workout will be lost.</string>
+    <string name="editor_discard_confirm">Discard changes</string>
+    <string name="editor_keep_editing">Keep editing</string>
+    <string name="workout_default_title">Workout</string>
+    <string name="focus_chest">Chest</string>
+    <string name="focus_back">Back</string>
+    <string name="focus_shoulders">Shoulders</string>
+    <string name="focus_arms">Arms</string>
+    <string name="focus_core">Core</string>
+    <string name="focus_legs">Legs</string>
+    <string name="focus_cardio">Cardio</string>
+    <string name="focus_full_body">Full body</string>
+
+    <!-- Build your own week: the exercise picker -->
+    <string name="picker_title_add">ADD EXERCISES</string>
+    <string name="picker_title_replace">REPLACE EXERCISE</string>
+    <string name="picker_search">Search exercises</string>
+    <string name="picker_all_equipment">All equipment</string>
+    <string name="picker_all_muscles">All muscles</string>
+    <plurals name="picker_equipment_chosen">
+        <item quantity="one">%1$d type of equipment</item>
+        <item quantity="other">%1$d types of equipment</item>
+    </plurals>
+    <plurals name="picker_muscles_chosen">
+        <item quantity="one">%1$d muscle</item>
+        <item quantity="other">%1$d muscles</item>
+    </plurals>
+    <string name="picker_suggested">Suggested</string>
+    <string name="picker_recent">Recent</string>
+    <string name="picker_all">All exercises</string>
+    <plurals name="picker_results">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <string name="picker_nothing_found">No exercise matches that. Try fewer words or clear a filter.</string>
+    <string name="picker_in_workout">Already in this workout</string>
+    <string name="picker_about_exercise">About %1$s</string>
+    <string name="picker_add_none">Add exercises</string>
+    <plurals name="picker_add_count">
+        <item quantity="one">Add %1$d exercise</item>
+        <item quantity="other">Add %1$d exercises</item>
+    </plurals>
+    <string name="picker_equipment_title">Equipment</string>
+    <string name="picker_muscles_title">Muscle group</string>
+    <string name="picker_muscles_upper">Upper body</string>
+    <string name="picker_muscles_core">Core</string>
+    <string name="picker_muscles_lower">Lower body</string>
+    <string name="picker_muscles_other">Other</string>
+    <string name="picker_clear">Clear</string>
+    <plurals name="picker_show_count">
+        <item quantity="one">Show %1$d</item>
+        <item quantity="other">Show %1$d</item>
+    </plurals>
+
+    <!-- Build your own week: the exercise page -->
+    <string name="exercise_tab_how_to">How to</string>
+    <string name="exercise_tab_history">History</string>
+    <string name="exercise_no_how_to">There is no technique to describe for this one.</string>
+    <string name="exercise_no_history">Nothing logged yet. Your sessions show up here once you\'ve trained this.</string>
+    <string name="exercise_records">Your records</string>
+    <string name="exercise_sessions">Sessions</string>
+    <string name="record_heaviest">Heaviest set</string>
+    <string name="record_one_rep_max">Estimated one-rep max</string>
+    <string name="record_best_set">Most lifted in one set</string>
+    <string name="record_most_reps">Most reps</string>
+    <string name="record_longest">Longest</string>
+    <string name="exercise_chart_weight">Heaviest weight each session</string>
+    <string name="exercise_chart_reps">Most reps each session</string>
+    <string name="exercise_chart_time">Longest time each session</string>
+    <string name="exercise_chart_description">%1$d sessions, from %2$s to %3$s.</string>
+    <string name="exercise_add_to_workout">Add to workout</string>
+    <string name="exercise_use_instead">Use this instead</string>
+    <string name="weight_with_unit_format">%1$s %2$s</string>
+    <string name="set_load_times_reps_format">%1$s × %2$d</string>
+    <plurals name="reps_count">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+
+    <!-- Build your own week: the plan screen -->
+    <string name="plan_day_options">Options for %1$s</string>
+    <string name="plan_edit_workout">Edit workout</string>
+    <string name="plan_duplicate_workout">Duplicate</string>
+    <string name="plan_delete_workout">Delete</string>
+    <string name="plan_add_workout">Add a workout</string>
+    <string name="plan_empty_week_title">No workouts this week yet</string>
+    <string name="plan_empty_week_message">Add one for any day that\'s still to come.</string>
+    <string name="plan_pick_day_add_title">Which day?</string>
+    <string name="plan_pick_day_duplicate_title">Copy %1$s to which day?</string>
+    <string name="plan_pick_day_hint">Only days without a workout are listed.</string>
+    <string name="plan_delete_title">Delete this workout?</string>
+    <string name="plan_delete_message">%1$s comes out of this week, and next week is built without it.</string>
+    <string name="plan_delete_confirm">Delete workout</string>
+    <string name="plan_build_own">Build my own week</string>
+    <string name="plan_build_own_title">Build your own week?</string>
+    <plurals name="plan_build_own_message">
+        <item quantity="one">The %1$d workout you haven\'t trained comes out so you can add your own. Anything you\'ve logged stays.</item>
+        <item quantity="other">The %1$d workouts you haven\'t trained come out so you can add your own. Anything you\'ve logged stays.</item>
+    </plurals>
+    <string name="plan_build_own_confirm">Clear and build</string>
+    <string name="plan_edit_adjusted_title">Undo today\'s adjustment?</string>
+    <string name="plan_edit_adjusted_message">This workout was adjusted for today. Editing it puts the original back first.</string>
+    <string name="plan_edit_adjusted_confirm">Undo and edit</string>
+
+    <!-- Skipping the written week -->
+    <string name="review_build_own">I\'ll build my own week</string>
+
+    <!-- Rest between sets -->
+    <string name="rest_between_sets">Rest between sets</string>
+    <string name="rest_off">Off</string>
+    <string name="rest_seconds_format">%1$d s</string>
+    <string name="rest_minutes_format">%1$d min</string>
+    <string name="rest_minutes_seconds_format">%1$d min %2$d s</string>
+    <string name="rest_change_description">Rest between sets: %1$s. Change.</string>
+    <string name="rest_remaining">Rest, %1$s left</string>
+    <string name="rest_add_time">+15 s</string>
+    <string name="rest_add_time_description">Add 15 seconds of rest</string>
+    <string name="rest_skip">Skip</string>
+    <string name="rest_skip_description">Skip the rest</string>
+    <string name="rest_over">Rest is over.</string>
+    <string name="session_time_description">Workout time: %1$s</string>
+    <string name="session_took_description">Workout took %1$s</string>
+    <string name="rest_over_title">Rest is over</string>
+    <string name="rest_over_body">Time for your next set.</string>
+    <string name="rest_chip_format">Rest: %1$s</string>
+    <string name="rest_subtract_time">−15 s</string>
+    <string name="rest_subtract_time_description">Take 15 seconds off the rest</string>
+    <string name="finish">Finish</string>
+    <string name="stat_duration">Duration</string>
+    <string name="stat_volume">Volume</string>
+    <string name="stat_sets">Sets</string>
+    <string name="volume_kg_format">%1$s kg</string>
+    <string name="volume_lb_format">%1$s lb</string>
+    <string name="exercise_more_description">More for %1$s</string>
+    <plurals name="finish_unticked_title">
+        <item quantity="one">%d set isn\'t ticked</item>
+        <item quantity="other">%d sets aren\'t ticked</item>
+    </plurals>
+    <string name="finish_unticked_message">Log them at their prescribed numbers, or save only the sets you ticked.</string>
+    <string name="finish_log_as_prescribed">Log them as prescribed</string>
+    <string name="finish_save_ticked">Save only what I ticked</string>
+    <string name="discard_workout">Discard workout</string>
+    <string name="discard_workout_title">Discard this workout?</string>
+    <string name="discard_workout_message">Every set you ticked and every number you typed is cleared. The workout stays as it was planned.</string>
+    <string name="discard">Discard</string>
+    <string name="timers_channel_name">Workout timers</string>
+    <string name="timers_channel_description">Tells you when a rest or a timed set is over.</string>
+    <string name="session_bar_title">Workout in progress</string>
+    <string name="session_bar_resume">Resume</string>
+    <string name="session_bar_description">Workout in progress, %1$s: %2$s. Resume.</string>
+    <string name="session_took_format">Took %1$s</string>
+    <string name="week_trained_format">%1$s trained</string>
+    <string name="hours_format">%1$d h</string>
+    <string name="hours_minutes_format">%1$d h %2$d min</string>
+
+    <!-- Supersets -->
+    <string name="superset_label">Superset %1$s</string>
+    <string name="editor_superset_add">Add to superset</string>
+    <string name="editor_superset_remove">Remove from superset</string>
+    <string name="superset_sheet_title">Superset with</string>
+    <string name="superset_sheet_hint">Pick what you\'ll do back to back with %1$s. You rest after the last one.</string>
+
+    <!-- Your own exercises -->
+    <string name="picker_create_own">Create your own exercise</string>
+    <string name="picker_yours">Your exercises</string>
+    <string name="own_tag">Yours</string>
+    <string name="own_tag_and_muscle_format">%1$s · %2$s</string>
+    <string name="own_title_new">NEW EXERCISE</string>
+    <string name="own_title_edit">EDIT EXERCISE</string>
+    <string name="own_name_label">Name</string>
+    <string name="own_name_placeholder">What do you call it?</string>
+    <string name="own_name_taken">There\'s already an exercise called that.</string>
+    <string name="own_equipment_label">Equipment</string>
+    <string name="own_muscle_label">Main muscle</string>
+    <string name="own_measure_label">Counted in</string>
+    <string name="own_measure_weight">Weight and reps</string>
+    <string name="own_measure_reps">Reps only</string>
+    <string name="own_measure_time">Time</string>
+    <string name="own_create">Create exercise</string>
+    <string name="own_save">Save changes</string>
+    <string name="own_measure_locked">It\'s in your workouts, so this stays as it is. To count it another way, create a new exercise.</string>
+    <string name="own_no_how_to">This one\'s yours, so there\'s no how-to or video for it.</string>
+    <string name="own_edit">Edit exercise</string>
+    <string name="own_delete">Delete exercise</string>
+    <string name="own_delete_title">Delete %1$s?</string>
+    <string name="own_delete_message">It comes off your list. Workouts that already have it keep it, and so does everything you\'ve logged.</string>
 </resources>

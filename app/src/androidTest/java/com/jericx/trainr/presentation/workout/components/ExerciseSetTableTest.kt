@@ -115,25 +115,25 @@ class ExerciseSetTableTest {
     fun aWeightExerciseShowsBothWeightAndReps() {
         setTable(ExerciseMeasure.WEIGHT_AND_REPS)
 
-        composeTestRule.onNodeWithText(string(R.string.weight_column)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(R.string.reps_column)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(R.string.time_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.weight_column)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.reps_column)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.time_column)).assertDoesNotExist()
     }
 
     @Test
     fun aRepExerciseShowsNoWeightColumn() {
         setTable(ExerciseMeasure.REPS)
 
-        composeTestRule.onNodeWithText(string(R.string.reps_column)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(R.string.weight_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.reps_column)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.weight_column)).assertDoesNotExist()
     }
 
     @Test
     fun aTimedExerciseShowsTimeRatherThanReps() {
         setTable(ExerciseMeasure.DURATION)
 
-        composeTestRule.onNodeWithText(string(R.string.time_column)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(R.string.reps_column)).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(string(R.string.time_column)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(string(R.string.reps_column)).assertDoesNotExist()
     }
 
     @Test
@@ -155,6 +155,25 @@ class ExerciseSetTableTest {
             .performClick()
 
         assertThat(logged?.isCompleted).isTrue()
+    }
+
+    // A ticked set reads as done: its numbers are figures rather than fields,
+    // and its tick is still there to take it back and change them.
+    @Test
+    fun aTickedSetShowsItsNumbersAsDoneAndCanBeUnticked() {
+        var logged: ExerciseSet? = null
+        setTable(
+            ExerciseMeasure.REPS,
+            sets = listOf(ExerciseSet(setNumber = 1, targetReps = 12, isCompleted = true)),
+            onSetChanged = { logged = it }
+        )
+
+        composeTestRule.onNodeWithText("12").assertIsDisplayed()
+        assertThat(composeTestRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()).isEmpty()
+
+        composeTestRule.onNodeWithContentDescription(string(R.string.set_complete)).performClick()
+
+        assertThat(logged?.isCompleted).isFalse()
     }
 
     // Typed like a microwave (5-0-0 becomes 5:00) and stored as seconds.

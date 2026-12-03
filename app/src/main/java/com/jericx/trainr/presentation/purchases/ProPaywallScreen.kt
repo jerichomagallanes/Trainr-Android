@@ -281,6 +281,7 @@ private sealed interface Mark {
 // and without it, a fair-use limit later would be retracting a promise.
 private val COMPARISON = listOf(
     ComparisonRow(R.string.pro_compare_logging, Mark.Yes, Mark.Yes),
+    ComparisonRow(R.string.pro_compare_own, Mark.Yes, Mark.Yes),
     ComparisonRow(R.string.pro_compare_timer, Mark.Yes, Mark.Yes),
     ComparisonRow(R.string.pro_compare_history, Mark.Yes, Mark.Yes),
     ComparisonRow(
