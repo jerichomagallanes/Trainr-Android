@@ -20,12 +20,11 @@ Website: [jerichomagallanes.github.io/Trainr](https://jerichomagallanes.github.i
 - **Exercise Library**: Search the catalog by name, equipment and muscle, and open any exercise for how it is done, your records and every session you logged with it
 - **Your Own Exercises**: Describe a movement the catalog does not have (its name, equipment, muscle and how a set is counted) and use it like any other; change or delete it later from its page, and a new name reaches every workout that has it
 - **Supersets**: Pair exercises to do back to back, with one rest after the last of them
-- **Session Logging**: Record weight, reps and time per set, with last week's numbers shown beside each one
-- **Two Ways to Finish**: Log the whole session at its prescribed numbers, or save what you have done and stop
-- **Rest Between Sets**: A countdown starts when you tick a set and runs for as long as that exercise asks; choose the rest for each one, or turn it off
-- **Timer Alerts**: When a rest or a timed set ends with your phone locked or another app in front, a notification says so
-- **Workout Clock**: See how long the session has taken, from the first set you tick to the last; the plan shows a workout in progress with the way back into it and what each finished workout took, and the progress screen adds up each week
-- **Built-in Timer**: Count down a timed exercise one set at a time, without leaving the session; a timed set with no length is counted up instead
+- **Session Logging**: Record weight, reps and time per set, with last week's numbers shown beside each one. The workout is nothing but its exercises and their sets; tap an exercise's name for how it is done, its video and your history with it
+- **Finish**: One button at the top. With sets left unticked it asks whether to log them at their prescribed numbers or save only what you ticked; Discard workout clears the day
+- **Rest Between Sets**: Every exercise shows its rest, changed in one tap or turned off. Ticking a set starts the countdown at the bottom of the screen, with 15 seconds less or more, or skip
+- **Timer Alerts**: When a rest ends with your phone locked or another app in front, a notification says so
+- **Workout Clock**: Duration, volume and sets done sit under the day's name, counted from the first set you tick; the plan shows a workout in progress with the way back into it and what each finished workout took, and the progress screen adds up each week
 - **Video Tutorials**: A hand-checked YouTube demonstration for each exercise in the catalog
 - **Rescheduling**: Long-press a session to drag it onto another weekday
 - **Week by Week**: Generate the next week from what you actually lifted, repeat any past week for free, or rewrite the week you are in
